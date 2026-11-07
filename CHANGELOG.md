@@ -2,6 +2,14 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.29.0 - 2026-11-07
+- Max match play: the round options (auto close/start, New rounds use, random results per round) are hidden (item 105).
+- Auto create matches (off by default): when active games drop below the number under Active games, Match Play's own Create matches is clicked (No limit, All arenas, never the Emergency valve) - only when two waiting players haven't played each other; stops at the number under Remaining games. Runs in the background too (item 106, 112).
+- "Waiting for…" note: who still has matches left once others are done, and who only has rematches left (item 107).
+- Fill random results (Test tournaments) for a number of active games you choose (item 108).
+- Progress "7 of 10" on the waiting list and in the Standings Games column (item 109).
+- Machine down works in max match play: active matches on it get a recommended replacement, avoiding games either player already played (item 110).
+
 ## 0.28.0 - 2026-11-06
 - Auto close & start never starts a round twice: before the countdown and before Start next round, Match Play itself is asked whether a newer round is already there; if so nothing is started (item 101).
 - Picking games (game time, banks) always sees every earlier round - older rounds' games are fetched when the page doesn't have them - and a deleted round's games no longer count as played (item 102).
