@@ -300,7 +300,9 @@ TDP.data = (() => {
   const currentRound = () => { const s = D.rounds.filter(r => String(r.status) !== 'completed'); return s[s.length - 1] || null; };   // newest round still open
   const latestRound = () => D.rounds[D.rounds.length - 1] || null;
   function counts() {
-    const r = currentRound(); const gs = r ? D.games.filter(g => g.roundId === r.roundId && !g.bye) : [];
+    // item 113: max match play has no rounds - every match being played counts
+    const max = D.t && D.t.type === 'max_matchplay';
+    const r = max ? null : currentRound(); const gs = max ? D.games.filter(g => !g.bye && String(g.status) === 'started') : r ? D.games.filter(g => g.roundId === r.roundId && !g.bye) : [];
     let active = 0, pending = 0, partial = 0;
     for (const g of gs) {
       if (T.timing.isDone(g)) continue;

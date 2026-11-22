@@ -2,6 +2,9 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.29.1 - 2026-11-22
+- Max match play: the green "active" chip next to the title counts the matches being played (it always showed 0 - it looked for a round) (item 113).
+
 ## 0.29.0 - 2026-11-07
 - Max match play: the round options (auto close/start, New rounds use, random results per round) are hidden (item 105).
 - Auto create matches (off by default): when active games drop below the number under Active games, Match Play's own Create matches is clicked (No limit, All arenas, never the Emergency valve) - only when two waiting players haven't played each other; stops at the number under Remaining games. Runs in the background too (item 106, 112).

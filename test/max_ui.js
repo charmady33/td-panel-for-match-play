@@ -61,6 +61,9 @@ scenario('pairable');
   // 109 progress on the waiting list
   const prog = await page.evaluate(() => [...document.querySelectorAll('#wl [data-tdp=prog]')].map(s => s.textContent).join('|'));
   ok(/ · 1 of 4/.test(prog) && / · 0 of 4/.test(prog), '109 progress: ' + prog);
+  // 113: the header chip counts active matches (no rounds)
+  const chip = await page.evaluate(() => TDP.data.counts().active);
+  ok(chip === 2, '113 active chip count: ' + chip);
   // 106 off by default: nothing created
   await page.evaluate(() => TDP.maxmp.tick(TDP.data.D)); await page.waitForTimeout(300);
   ok((await page.evaluate(() => window.__jobs.length)) === 0, '106 off by default: no job');
