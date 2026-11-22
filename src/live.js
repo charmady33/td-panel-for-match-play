@@ -11,6 +11,7 @@ TDP.live = (() => {
 
   function connect() {
     if (T.isFrame || T.dead || (T.settings && T.settings.off) || typeof WebSocket === 'undefined') return;
+    if (navigator.onLine === false) return;   // item 124: offline - wait for 'online' (no failed tries in Chrome's error list)
     try { ws = new WebSocket(URL); } catch (e) { return later(); }
     ws.onmessage = m => {
       lastMsg = Date.now();
@@ -28,7 +29,8 @@ TDP.live = (() => {
     // keep it open: a ping when Matchplay has been quiet (its timeout is 30 s)
     pingT = setInterval(() => { if (ok && Date.now() - lastMsg > 20000) send({ event: 'pusher:ping', data: {} }); }, 10000);
   }
-  function later() { clearTimeout(timer); timer = setTimeout(connect, Math.min(60000, 2000 * Math.pow(2, retry++))); }
+  function later() { clearTimeout(timer); timer = setTimeout(connect, Math.min(300e3, 2000 * Math.pow(2, retry++))); }   // (up to 5 min apart - item 124)
+  if (!T.isFrame) addEventListener('online', () => { retry = 0; if (!ws || ws.readyState > 1) { clearTimeout(timer); connect(); } });
   function send(o) { try { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); } catch (e) { /* */ } }
   function sync() {
     if (!ok) return;

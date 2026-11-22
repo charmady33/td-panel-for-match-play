@@ -79,6 +79,29 @@ const st = id => S[id].map(([playerId, position, points]) => ({ playerId, positi
   await page.addScriptTag({ content: bundle }); await page.waitForTimeout(6000);
   const warn = await page.evaluate(() => { const h = document.getElementById('tdp-split-warn'); return h ? h.shadowRoot.textContent.replace(/\s+/g, ' ').replace(/^.*Split/, 'Split').slice(0, 140) : null; });
   ok(/E1<?\/?b?>? is in Early Group and Late Group|E1 is in Early Group and Late Group/.test(warn || ''), '116 two-group warning: ' + warn);
+  // 128: change one group, the others follow (Number of rounds + a new game in Late -> Early)
+  T502.duration = 10; T501.duration = 12; T502.arenas = [{ arenaId: 1, name: 'Aztec', tournamentArena: { status: 'active' } }]; T501.arenas = [];
+  const sync = await page.evaluate(async () => {
+    window.__jobs = []; TDP.jobs.start = async (t, s) => { window.__jobs.push({ t, s: s.map(x => x.tid + ':' + x.op + ':' + JSON.stringify(x.args || {})) }); };
+    await new Promise(r => setTimeout(r, 3000));   // (no refresh running)
+    const D = TDP.data.D;
+    await TDP.saveT(502, { splitSnap: TDP.split.cfg({ ...D.t, duration: 12, arenas: [] }) });
+    D.t = { ...D.t, duration: 10, arenas: [{ arenaId: 1, name: 'Aztec', tournamentArena: { status: 'active' } }] };
+    await TDP.split.syncCheck(D);
+    const D2 = TDP.data.D; return { dbg: [D2.tid, !!D2.split, D2.isTD, Array.isArray(D2.t.arenas), D2.t.duration, TDP.jobs.active(), JSON.stringify((TDP.tstate[502] || {}).splitSnap || null).slice(0, 80)], jobs: window.__jobs, snap501: (TDP.tstate[501] || {}).splitSnap };
+  });
+  const js = JSON.stringify(sync.jobs).replace(/\\/g, '');
+  console.log('dbg', JSON.stringify(sync.dbg)); ok(/502:readSettings/.test(js) && /"Number of rounds"/.test(js) && /501:copyArenas:\{"names":\["Aztec"\]\}/.test(js), '128 Late changed -> read there, Early follows: ' + js.slice(0, 300));
+  ok(sync.snap501 && sync.snap501.duration === '10' && sync.snap501.arenas.Aztec === 'on', '128 Early\'s snapshot set ahead (no echo back)');
+  // the settings drivers on a mock "Update Number of rounds" / radio window
+  const drv = await page.evaluate(async () => {
+    const main = document.querySelector('main'); const dl = document.createElement('dl'); dl.innerHTML = '<dt>Number of rounds</dt><dd><button id="nr">12 rounds</button></dd><dt>Seeding</dt><dd><button id="sd">Random</button></dd>'; main.appendChild(dl);
+    document.getElementById('nr').onclick = () => { const d = document.createElement('div'); d.setAttribute('role', 'dialog'); d.innerHTML = '<h2>Update Number of rounds</h2><select><option value="10">10 rounds</option><option value="12" selected>12 rounds</option></select><button id="u">Update</button><button>Cancel</button>'; document.body.appendChild(d); d.querySelector('#u').onclick = () => { window.__nr = d.querySelector('select').value; d.remove(); }; [...d.querySelectorAll('button')][1].onclick = () => d.remove(); };
+    document.getElementById('sd').onclick = () => { const d = document.createElement('div'); d.setAttribute('role', 'dialog'); d.innerHTML = '<h2>Update Seeding</h2><input type="radio" name="option" value="random" checked><button>Show 2 additional options</button><button id="u">Update</button><button>Cancel</button>'; document.body.appendChild(d); const bs = d.querySelectorAll('button'); bs[0].onclick = () => { const r = document.createElement('input'); r.type = 'radio'; r.name = 'option'; r.value = 'ifpa'; d.prepend(r); }; d.querySelector('#u').onclick = () => { window.__sd = [...d.querySelectorAll('input')].find(x => x.checked).value; d.remove(); }; bs[2].onclick = () => d.remove(); };
+    const r1 = await TDP.mp.readSetting('Number of rounds'); await TDP.mp.setSetting('Number of rounds', '10'); await TDP.mp.setSetting('Seeding', 'ifpa');
+    return { r1, nr: window.__nr, sd: window.__sd, open: document.querySelectorAll('[role=dialog]').length };
+  });
+  ok(drv.r1 === '12' && drv.nr === '10' && drv.sd === 'ifpa' && drv.open === 0, '128 settings drivers (select + hidden radio): ' + JSON.stringify(drv));
   // 119: the Create page card (Match Play layout: Format, Name, Cutoff rows; split option)
   await page.route('https://app.matchplay.events/tournaments/new', route => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html><body><main><form><div><label for="name">Tournament name</label><input id="name"></div><div><select id="format"><option value="group_matchplay">Group match play</option></select></div><div><button type="button">Create tournament</button></div></form></main></body></html>' }));
   await page.goto('https://app.matchplay.events/tournaments/new');

@@ -117,6 +117,55 @@ TDP.split = (() => {
     T.data.refresh(true);
   }
 
+  // ---------- item 128: the groups stay matched - change one, the others follow (automatically, any group, always) ----------
+  const KEYS = { seeding: 'Seeding', pairing: 'Player pairing', duration: 'Number of rounds', playerOrder: 'Player order', playerOrderOpen: 'Manage player order', arenaAssignment: 'Arena assignment', gamesPerRound: 'Matches each round', pointsMap: 'Scoring', tiebreaker: 'Automatic tiebreaker', suggestions: 'Suggested results' };
+  const arenaMap = t => { const o = {}; for (const a of (t && t.arenas) || []) o[a.name] = a.tournamentArena && a.tournamentArena.status === 'inactive' ? 'off' : 'on'; return o; };
+  function cfg(t) {
+    const o = {}; for (const k of Object.keys(KEYS)) if (t[k] !== undefined) o[k] = JSON.stringify(t[k]);   // (a value the data doesn't have isn't a change)
+    o.cut = JSON.stringify((t.playoffsCutoffs || []).map(c => [+c.value, c.text || '']));
+    o.arenas = arenaMap(t);
+    return o;
+  }
+  let syncing = false;
+  async function syncCheck(D) {
+    const s = D && D.split;
+    if (!s || !s.groups.includes(D.tid) || T.isFrame || !D.isTD || !D.t || !Array.isArray(D.t.arenas) || syncing || T.jobs.active()) return;
+    const now = cfg(D.t), snap = (T.tstate[D.tid] || {}).splitSnap;
+    if (!snap) { await T.saveT(D.tid, { splitSnap: now }); return; }   // first look: nothing to copy yet
+    const keys = Object.keys(KEYS).filter(k => snap[k] !== undefined && now[k] !== undefined && snap[k] !== now[k]), cutCh = snap.cut !== now.cut;
+    const added = Object.keys(now.arenas).filter(n => !(n in snap.arenas)), gone = Object.keys(snap.arenas).filter(n => !(n in now.arenas));
+    const flip = Object.keys(now.arenas).filter(n => n in snap.arenas && snap.arenas[n] !== now.arenas[n]);
+    if (!keys.length && !cutCh && !added.length && !gone.length && !flip.length) return;
+    syncing = true;
+    try {
+      const steps = [], targets = [], said = [];
+      for (const g of s.groups) {
+        if (g === D.tid) continue;
+        const tg = await T.data.loadTournament(g, 0); if (!tg) continue;
+        const name = nameOf(s, g, tg), before = cfg(tg), labels = keys.filter(k => tg[k] === undefined || JSON.stringify(tg[k]) !== now[k]).map(k => KEYS[k]);
+        if (labels.length) { targets.push({ tid: g, name, labels }); said.push(`${name}: ${labels.join(', ')}`); }
+        if (cutCh && before.cut !== now.cut) { steps.push({ tid: g, page: 'overview', op: 'setCutoffs', args: { lines: (D.t.playoffsCutoffs || []).map(c => ({ above: +c.value, text: c.text || '' })) }, label: `${name}: cutoff line` }); said.push(`${name}: cutoff line`); }
+        const ta = before.arenas, am = {}; for (const a of tg.arenas || []) am[a.name] = a.arenaId;
+        const add = added.filter(n => !(n in ta));
+        if (add.length) { steps.push({ tid: g, page: 'arenas', op: 'copyArenas', args: { names: add }, label: `${name}: adding ${add.join(', ')}` }); said.push(`${name}: + ${add.join(', ')}`); }
+        // removed in one group = turned off in the others (keeps their history); on / off copied as it is
+        const want = {}; gone.forEach(n => { want[n] = 'off'; }); flip.forEach(n => { want[n] = now.arenas[n]; });
+        for (const [n, v] of Object.entries(want)) if (n in ta && ta[n] !== v && am[n] != null) { steps.push({ tid: g, page: 'arenas', op: 'arenaStatus', args: { arenaId: am[n], active: v === 'on', name: n, tname: name }, label: `${name}: ${n} ${v === 'on' ? 'on' : 'off'}` }); said.push(`${name}: ${n} ${v}`); }
+        // what that group will look like once done: no change goes back and forth
+        const after = { ...before, arenas: { ...ta } };
+        keys.forEach(k => { after[k] = now[k]; }); if (cutCh) after.cut = now.cut;
+        add.forEach(n => { after.arenas[n] = 'on'; }); Object.entries(want).forEach(([n, v]) => { if (n in after.arenas) after.arenas[n] = v; });
+        await T.loadT(g); await T.saveT(g, { splitSnap: after });
+      }
+      await T.saveT(D.tid, { splitSnap: now });
+      if (targets.length) steps.unshift({ tid: D.tid, page: 'overview', op: 'readSettings', args: { labels: [...new Set(targets.flatMap(x => x.labels))], targets }, label: `Reading the changed setting${keys.length === 1 ? '' : 's'} in ${nameOf(s, D.tid, D.t)}` });
+      if (!steps.length) return;
+      T.panel.say(`Keeping the groups the same - ${said.join(' · ')}`);
+      await T.jobs.start('Keeping the groups the same', steps);
+    } catch (e) { T.warn('split sync', e); }
+    finally { syncing = false; }
+  }
+
   // ---------- saving the set (Create page, or the finals' "Qualifying groups" setting) ----------
   async function link(groupsIds, finalsId, names) {
     const s = { groups: groupsIds.map(Number), finals: Number(finalsId), names: names || {} };
@@ -125,5 +174,5 @@ TDP.split = (() => {
   }
   async function unlink(tid) { const s = of(tid); if (!s) return; for (const x of [...s.groups, s.finals]) { await T.loadT(x); await T.saveT(x, { split: null }); } }
 
-  return { of, groups, combine, virtual, seedNames, allDone, overlap, render, link, unlink, nameOf };
+  return { syncCheck, cfg, of, groups, combine, virtual, seedNames, allDone, overlap, render, link, unlink, nameOf };
 })();

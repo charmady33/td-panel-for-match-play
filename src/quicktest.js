@@ -41,8 +41,12 @@ TDP.quicktest = (() => {
     const p = await T.store.get('quicktest:pending', null);
     if (!p || Date.now() - p.at > 120e3) return;
     await T.store.del('quicktest:pending');
+    // item 127: split qualifying - the players are shared out evenly (the extra one in group 1), every group the same games
+    const cp = await T.store.get('cutoffs:pending', null), g = cp && cp.split && Date.now() - cp.at < 120e3 ? cp.split.groups.length : 1;
+    const per = Math.floor(p.players / g), mine = p.players - per * (g - 1);
+    if (g > 1) await T.store.set('qt:split', { per, tid1: tid, at: Date.now() });
     const steps = [];
-    if (p.players) steps.push({ tid, page: 'players', op: 'qtPlayers', args: { tid, n: p.players }, label: `Adding ${p.players} players` });
+    if (mine) steps.push({ tid, page: 'players', op: 'qtPlayers', args: { tid, n: mine }, label: `Adding ${mine} players${g > 1 ? ` (${per} for each other group)` : ''}` });
     if (p.arenas) steps.push({ tid, page: 'arenas', op: 'qtArenas', args: { tid, n: p.arenas, mix: p.mix }, label: `Adding ${p.arenas} arenas` });
     if (steps.length) try { await T.jobs.start('Quick test setup', steps); } catch (e) { T.panel.say(e.message || String(e), 'err'); }
   }

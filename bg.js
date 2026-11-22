@@ -64,8 +64,9 @@ async function tick() {
   let u; try { u = await me(); } catch (e) { chrome.action.setBadgeText({ text: '' }); return; }
   const started = rows(await api(`/tournaments?owner=${u.userId}&status=started&limit=50`));
   liveWatch(started.map(t => t.tournamentId));
-  chrome.action.setBadgeText({ text: started.length ? String(started.length) : '' });
-  chrome.action.setBadgeBackgroundColor({ color: '#4f46e5' });
+  const halted = await store.get('bg:stopped', []);   // (item 123: a stopped background task keeps the red "!")
+  chrome.action.setBadgeText({ text: halted.length ? '!' : started.length ? String(started.length) : '' });
+  chrome.action.setBadgeBackgroundColor({ color: halted.length ? '#e11d48' : '#4f46e5' });
   const runs = await store.get('bg:runs', {});
   // (item 72: events with IFPA rank cuts are watched for new players too - also before they start)
   let planned = []; try { planned = rows(await api(`/tournaments?owner=${u.userId}&status=planned&limit=50`)); } catch (e) { /* next time */ }
@@ -133,9 +134,16 @@ async function needs(tid, st) {
   return null;
 }
 
+// item 123: Chrome may refuse a notification (Windows notifications off, Focus / Do not disturb): never an error -
+// a stopped task also shows a red "!" on the toolbar button and is listed in the popup
 function note(tid, message, windowId) {
-  chrome.notifications.create('tdp:' + tid + ':' + Date.now(), { type: 'basic', iconUrl: 'icons/icon128.png', title: 'TD Panel for Match Play', message, priority: 1 });
+  try { const p = chrome.notifications.create('tdp:' + tid + ':' + Date.now(), { type: 'basic', iconUrl: 'icons/icon128.png', title: 'TD Panel for Match Play', message, priority: 1 }); if (p && p.catch) p.catch(() => {}); } catch (e) { /* refused: the badge / popup still show it */ }
   if (windowId) noteWin[tid] = windowId;
+}
+async function stopped(tid, message, windowId) {
+  const list = (await store.get('bg:stopped', [])).filter(x => x.tid !== tid).concat([{ tid, message, windowId: windowId || null, at: Date.now() }]).slice(-10);
+  await store.set('bg:stopped', list);
+  try { chrome.action.setBadgeText({ text: '!' }); chrome.action.setBadgeBackgroundColor({ color: '#e11d48' }); } catch (e) { /* */ }
 }
 const noteWin = {};
 chrome.notifications.onClicked.addListener(id => {
@@ -164,6 +172,7 @@ chrome.runtime.onMessage.addListener((m, sender) => {
   if (!m || m.type !== 'tdp-bg-done') return;
   (async () => {
     const runs = await store.get('bg:runs', {}), run = runs[m.tid];
+    if (m.ok) { const l = (await store.get('bg:stopped', [])).filter(x => x.tid !== m.tid); await store.set('bg:stopped', l); }
     const name = (run && run.name) || ('Tournament ' + m.tid);
     if (m.ok) {
       if (!/^nothing/.test(m.text || '')) note(m.tid, `${name}: ${m.text || 'automatic update done.'}`);
@@ -172,9 +181,10 @@ chrome.runtime.onMessage.addListener((m, sender) => {
     } else {
       // leave the window (with the error and Retry) for the TD
       note(m.tid, `${name}: ${m.text || 'the automatic update stopped'} - click to open it.`, sender.tab && sender.tab.windowId);
+      await stopped(m.tid, `${name}: ${m.text || 'the automatic update stopped'}`, sender.tab && sender.tab.windowId);
       if (run) { run.at = Date.now(); await store.set('bg:runs', runs); }
     }
-  })();
+  })().catch(() => {});
 });
 
 // ---------- Matchplay's real-time events (experimental Real time API, Pusher web socket) ----------
@@ -183,6 +193,7 @@ chrome.runtime.onMessage.addListener((m, sender) => {
 const WS_URL = 'wss://ws.app.matchplay.events/app/tnrxzkahdeullnwje83e?protocol=7&client=js&version=8.5.0&flash=false';
 let ws = null, wsOk = false, wsWant = new Set(), wsSub = new Set(), wsRetry = 0, wsLast = 0, kick = null;
 function liveWatch(ids) { wsWant = new Set(ids); if (!wsWant.size) return; if (!ws || ws.readyState > 1) liveConnect(); else liveSync(); }
+addEventListener('online', () => { wsRetry = 0; if (wsWant.size && (!ws || ws.readyState > 1)) liveConnect(); });
 function liveSend(o) { try { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); } catch (e) { /* */ } }
 function liveSync() {
   if (!wsOk) return;
@@ -190,6 +201,7 @@ function liveSync() {
   for (const t of [...wsSub]) if (!wsWant.has(t)) { liveSend({ event: 'pusher:unsubscribe', data: { channel: 'tournaments.' + t } }); wsSub.delete(t); }
 }
 function liveConnect() {
+  if (navigator.onLine === false) return;   // item 124: offline - the 'online' event reconnects (no failed tries logged)
   try { ws = new WebSocket(WS_URL); } catch (e) { return; }
   ws.onmessage = m => {
     wsLast = Date.now();
@@ -201,7 +213,7 @@ function liveConnect() {
     const round = /Round/.test(d.event);
     clearTimeout(kick); kick = setTimeout(() => tick().catch(() => {}), round ? 1500 : 5000);
   };
-  ws.onclose = () => { wsOk = false; wsSub.clear(); setTimeout(() => { if (wsWant.size) liveConnect(); }, Math.min(60000, 2000 * Math.pow(2, wsRetry++))); };
+  ws.onclose = () => { wsOk = false; wsSub.clear(); setTimeout(() => { if (wsWant.size) liveConnect(); }, Math.min(300e3, 2000 * Math.pow(2, wsRetry++))); };   // (up to 5 min apart - item 124)
   ws.onerror = () => { try { ws.close(); } catch (e) { /* */ } };
 }
 setInterval(() => { if (wsOk && Date.now() - wsLast > 20000) liveSend({ event: 'pusher:ping', data: {} }); }, 10000);

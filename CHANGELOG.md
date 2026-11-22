@@ -2,6 +2,14 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.32.0 - 2026-11-22
+- Fix: split qualifying from Create new tournament stopped at "Creating … Late Group" - its steps on the Create page opened a wrong address (item 125).
+- Clearer progress card: what it's doing right now, how long the step has taken, a Details list of every step (done / now / to do), and a "Still waiting on…" line when nothing has moved for 30 s (item 126).
+- Split qualifying test setup: players shared out evenly between the groups (none in two groups), the same games in every group (item 127).
+- Split qualifying groups stay matched: change a setting, the cutoff line or the games in any group and the others follow automatically (a removed game is turned off in the others) (item 128). The groups are also linked in Match Play's own Linked arenas when they're created (item 129).
+- A background update that stopped never shows up as an error; it puts a red "!" on the toolbar button and is listed in the popup (Open it / Dismiss) (item 123).
+- While offline the extension doesn't try to reach Match Play's live feed (fewer messages in Chrome's error list); retries are up to 5 minutes apart (item 124).
+
 ## 0.31.0 - 2026-11-22
 - Create new tournament (item 122): Split qualifying is its own option (no longer under "Cutoffs and finals"); the finals rows are always there - Format starts at "No finals", Name shows once a format is picked; the cutoff line is optional with its own checkbox, and Players above can stay empty (add the line later with Manage cutoffs - the finals is then created without a set size). Split qualifying: check-in waits until every group has its cutoff line.
 

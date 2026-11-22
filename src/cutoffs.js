@@ -320,7 +320,7 @@ TDP.cutoffs = (() => {
       S.groups.slice(1).forEach(g => steps.push({ tid, page: 'new', op: 'createTournament', args: { key, role: 'group', name: nm(g), short: g, format: S.format, date: S.date, time: S.time, test: S.test, lines }, label: `Creating ${nm(g)}` }));
       if (f.format) {
         steps.push({ tid, page: 'new', op: 'createTournament', args: { key, role: 'finals', name: nm(f.name || 'Finals'), short: f.name || 'Finals', format: f.format, date: S.date, time: S.time, test: S.test }, label: `Creating ${nm(f.name || 'Finals')}` });
-        steps.push({ tid, page: 'overview', op: 'splitLink', args: { key }, label: 'Linking the groups to the finals' });
+        steps.push({ tid, page: 'overview', op: 'splitLink', args: { key, full: Object.fromEntries(S.groups.map(g => [g, nm(g)])) }, label: 'Linking the groups to the finals' });
       }
     } else {
       const divs = {}; withNum.forEach((l, i) => { if (i) divs[T.letter(i)] = { cutoff: +l.rank || null, label: null }; });
