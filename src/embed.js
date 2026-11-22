@@ -74,6 +74,10 @@ tr.capped td{opacity:.55}
     if (!ensure()) return;
     const D = T.data.D, w = root.querySelector('.wrap');
     w.classList.toggle('dark', TDP.isDark());
+    if (D.split && D.qual && D.qual.splitNoCut) {   // split qualifying: every group needs its cutoff line first (item 122)
+      put(w, `<div class="card"><div class="cb"><b>Finals check-in</b> opens once every group has its cutoff line - add it with Manage cutoffs in ${D.qual.splitNoCut.map(T.esc).join(', ')}.</div></div>`);
+      return;
+    }
     if (!ready()) {
       put(w, D.error && !D.loading ? `<div class="card"><div class="cb gap"><b>Finals check-in</b><span class="small flex1">Couldn't load players: ${T.esc(D.error)}</span><button class="link" data-act="retry">Retry</button></div></div>`
         : `<div class="card"><div class="cb gap"><span class="spin"></span><b>Finals check-in</b><span class="small">Loading players${D.qual ? ` from ${T.esc(D.qual.name)}` : ''}…</span></div></div>`);

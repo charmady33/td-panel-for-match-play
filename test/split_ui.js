@@ -87,7 +87,17 @@ const st = id => S[id].map(([playerId, position, points]) => ({ playerId, positi
   console.log('create dbg', await page.evaluate(() => [location.pathname, !!document.querySelector('main button'), typeof TDP.cutoffs.createRender, (()=>{try{TDP.cutoffs.createRender(); return 'ran'}catch(e){return e.message}})()]));
   await page.waitForTimeout(500);
   const card = await page.evaluate(() => { const h = document.getElementById('tdp-cut-create'); return h ? [...h.shadowRoot.querySelectorAll('.ml')].map(x => x.firstChild ? x.firstChild.textContent.trim() : '').filter(Boolean).join(' | ') : null; });
-  ok(card === 'Cutoffs and finals | Split qualifying | Finals format | Finals name | Cutoff', '119 card rows: ' + card);
+  ok(card === 'Split qualifying | Finals format | Cutoff line', '122 card rows (split on, no format yet): ' + card);
+  // pick a format and tick the cutoff line: Name appears; Players above may stay empty
+  const card2 = await page.evaluate(async () => { const r = document.getElementById('tdp-cut-create').shadowRoot; const f = r.querySelector('[data-c=format]'); f.value = 'group_bracket'; f.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(x => setTimeout(x, 100));
+    const c = document.getElementById('tdp-cut-create').shadowRoot.querySelector('[data-c=cut]'); c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(x => setTimeout(x, 100));
+    return [...document.getElementById('tdp-cut-create').shadowRoot.querySelectorAll('.ml')].map(x => x.firstChild ? x.firstChild.textContent.trim() : '').filter(Boolean).join(' | '); });
+  ok(card2 === 'Split qualifying | Finals format | Finals name | Cutoff line', '122 with a format + cutoff ticked: ' + card2);
+  // no number yet: no cutoff step; the finals is still created (not split)
+  const steps = await page.evaluate(async () => { window.__jobs = []; TDP.jobs.start = async (t, s) => { window.__jobs.push({ t, s: s.map(x => x.op + ' ' + JSON.stringify(x.args)) }); };
+    await TDP.store.set('cutoffs:pending', { lines: [{ format: 'group_bracket', name: 'A Finals', cut: true, above: '', text: 'A FINALS CUTOFF', rank: '' }], split: null, at: Date.now() });
+    await TDP.cutoffs.after(9999); return JSON.stringify(window.__jobs); });
+  ok(!/setCutoffs/.test(steps) && /createPlayoff/.test(steps) && steps.replace(/\\/g, '').includes('"limit":null'), '122 Players above blank: finals only, no line: ' + steps);
   console.log('errors', errors.filter(e => !/WebSocket/.test(e)));
   console.log(fails ? `${fails} FAILED` : 'all passed');
   await browser.close(); if (fails) process.exit(1);

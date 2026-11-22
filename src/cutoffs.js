@@ -233,19 +233,24 @@ TDP.cutoffs = (() => {
     })();
   }, true);
 
-  // ---------- Create new tournament: cutoffs, finals, split qualifying up front (items 75, 118, 119) ----------
-  // laid out like Match Play's own form (label left, fields right, a line between rows); each finals: Format, Name, Cutoff
+  // ---------- Create new tournament: split qualifying, finals, cutoff lines up front (items 75, 118, 119, 122) ----------
+  // laid out like Match Play's own form (label left, fields right, a line between rows). Split qualifying is its own option;
+  // each finals: Format ("No finals" = none), Name, then an optional cutoff line whose number can be left for later.
   let copts = null;
   const onCreatePage = () => /^\/tournaments\/new\/?$/.test(location.pathname);
-  const newLine = k => ({ above: 8, text: `${T.letter(k)} FINALS CUTOFF`, rank: '', finals: true, name: `${T.letter(k)} Finals`, format: 'group_bracket' });
+  const newLine = k => ({ format: '', name: `${T.letter(k)} Finals`, cut: false, above: '', text: `${T.letter(k)} FINALS CUTOFF`, rank: '' });
   async function cload() {
-    if (!copts) { copts = { on: false, lines: [newLine(0)], split: { on: false, groups: ['Early Group', 'Late Group'] }, ...(await T.store.get('cutoffs:create', {})) }; if (!copts.split) copts.split = { on: false, groups: ['Early Group', 'Late Group'] }; }
+    if (copts) return copts;
+    const o = await T.store.get('cutoffs:create', {});
+    // (older settings: "Cutoffs and finals" on/off, "create finals" per line)
+    const lines = (o.lines && o.lines.length ? o.lines : [newLine(0)]).map((l, k) => ({ ...newLine(k), ...l, format: l.finals === false || (o.on === false && o.v !== 2) ? '' : (l.format || ''), cut: l.cut != null ? !!l.cut : !!(o.on && l.above) }));
+    copts = { v: 2, lines, split: o.split && Array.isArray(o.split.groups) ? o.split : { on: false, groups: ['Early Group', 'Late Group'] } };
     return copts;
   }
   const CCSS = `<style>.mrow{display:grid;grid-template-columns:1fr 2fr;gap:16px;align-items:start;border-top:1px solid var(--line);padding-top:20px;margin-top:20px}
 .ml{font-size:14px;font-weight:500;color:var(--text);padding-top:6px}.ml .small{display:block;font-weight:400;margin-top:2px}
 .mf{display:flex;flex-direction:column;gap:8px}.mf .gap{align-items:center;flex-wrap:wrap}.mf input[type=text],.mf input[type=number],.mf select{max-width:420px}
-.sub3{display:grid;grid-template-columns:110px 1fr 120px;gap:8px;max-width:520px}.sub3 label{font-size:12px;color:var(--soft)}
+.sub3{display:grid;grid-template-columns:120px 1fr 120px;gap:8px;max-width:520px}.sub3 label{font-size:12px;color:var(--soft)}
 @media(max-width:640px){.mrow{grid-template-columns:1fr}}</style>`;
   function createRender() {
     if (T.isFrame || !onCreatePage()) { T.inpage.block('tdp-cut-create', null); return; }
@@ -253,28 +258,26 @@ TDP.cutoffs = (() => {
     const form = sub && (sub.closest('form') || sub.parentElement);
     if (!form) { T.inpage.block('tdp-cut-create', null); return; }
     if (!copts) { cload().then(createRender); return; }
-    const L = copts.lines, sp = copts.split, split = copts.on && sp.on;
-    const shown = split ? L.slice(0, 1) : L;   // split qualifying: one finals for every group
+    const L = copts.lines, sp = copts.split;
+    const shown = sp.on ? L.slice(0, 1) : L;   // split qualifying: one finals for every group
     let foot = sub; while (foot.parentElement && foot.parentElement !== form && foot.parentElement.tagName !== 'MAIN') foot = foot.parentElement;   // (the button row)
     const row = (label, hint, fields) => `<div class="mrow"><div class="ml">${label}${hint ? `<span class="small">${hint}</span>` : ''}</div><div class="mf">${fields}</div></div>`;
-    let h = CCSS + row('Cutoffs and finals', 'TD Panel', `<label class="gap"><input type="checkbox" data-c="on" ${copts.on ? 'checked' : ''}><span>Set up cutoff lines and finals now</span></label><span class="small">Done right after Create tournament, with Match Play's own windows.</span>`);
-    if (copts.on) {
-      h += row('Split qualifying', 'qualifying in groups', `<label class="gap"><input type="checkbox" data-c="split" ${sp.on ? 'checked' : ''}><span>Run qualifying in groups that feed one finals</span></label>
-        ${sp.on ? `<label class="gap">Groups <input type="number" min="2" max="6" data-c="ngroups" value="${sp.groups.length}" style="width:70px"></label>
-        ${sp.groups.map((g, i) => `<label class="gap">Group ${i + 1} <input type="text" data-c="gname" data-i="${i}" value="${T.esc(g)}" style="max-width:260px"></label>`).join('')}
-        <span class="small">Each group is its own tournament (this one is group 1), named "<i>tournament name</i> - <i>group</i>", same format, date and cutoff. Seeds alternate between the groups: the group whose 1st place has the most points goes first.</span>` : ''}`);
-      shown.forEach((l, i) => {
-        const X = split ? '' : T.letter(i) + ' ';
-        h += row(`${split ? 'Finals' : X + 'Finals'} format`, i && !split ? `<button class="link" data-c="rm" data-i="${i}" type="button">Remove</button>` : '', `<div class="gap"><select data-c="format" data-i="${i}" ${l.finals ? '' : 'disabled'}>${FORMATS.map(([v, t]) => `<option value="${v}"${l.format === v ? ' selected' : ''}>${t}</option>`).join('')}</select>
-          <label class="gap small"><input type="checkbox" data-c="finals" data-i="${i}" ${l.finals ? 'checked' : ''}> create it</label></div>`);
-        h += row(`${split ? 'Finals' : X + 'Finals'} name`, '', `<input type="text" data-c="name" data-i="${i}" value="${T.esc(l.name)}" ${l.finals ? '' : 'disabled'}>`);
-        h += row(`${split ? 'Cutoff' : X + 'Cutoff'}`, split ? 'per group' : '', `<div class="sub3"><label>Players above<input type="number" min="1" data-c="above" data-i="${i}" value="${T.esc(l.above)}"></label>
-          <label>Line text<input type="text" data-c="text" data-i="${i}" value="${T.esc(l.text)}"></label>
-          <label>IFPA rank${i && !split ? `<input type="number" min="1" data-c="rank" data-i="${i}" value="${T.esc(l.rank)}" placeholder="e.g. 1000">` : '<span class="small" style="display:block;padding-top:8px">open</span>'}</label></div>
-          ${i && !split ? '<span class="small">IFPA rank: players ranked this or better can\'t play this finals (labels like "B Ineligible" follow as players are added).</span>' : ''}`);
-      });
-      if (!split) h += row('', '', `<div><button class="btn sm sec" data-c="add" type="button">+ Add another finals</button></div>`);
-    }
+    let h = CCSS + row('Split qualifying', 'TD Panel', `<label class="gap"><input type="checkbox" data-c="split" ${sp.on ? 'checked' : ''}><span>Run qualifying in groups that feed one finals</span></label>
+      ${sp.on ? `<label class="gap">Groups <input type="number" min="2" max="6" data-c="ngroups" value="${sp.groups.length}" style="width:70px"></label>
+      ${sp.groups.map((g, i) => `<label class="gap">Group ${i + 1} <input type="text" data-c="gname" data-i="${i}" value="${T.esc(g)}" style="max-width:260px"></label>`).join('')}
+      <span class="small">Each group is its own tournament (this one is group 1), named "<i>tournament name</i> - <i>group</i>", same format, date and cutoff line. Seeds alternate between the groups: the group whose 1st place has the most points goes first.</span>` : ''}`);
+    shown.forEach((l, i) => {
+      const X = sp.on ? '' : T.letter(i) + ' ', fin = `${X}Finals`;
+      h += row(`${fin} format`, i && !sp.on ? `<button class="link" data-c="rm" data-i="${i}" type="button">Remove</button>` : 'TD Panel', `<select data-c="format" data-i="${i}"><option value=""${l.format ? '' : ' selected'}>No finals</option>${FORMATS.map(([v, t]) => `<option value="${v}"${l.format === v ? ' selected' : ''}>${t}</option>`).join('')}</select>
+        ${l.format ? '' : `<span class="small">Pick a format to create ${sp.on ? 'the finals' : fin} with Match Play's own Create playoffs${sp.on ? ' (a tournament of its own)' : ''}, right after Create tournament.</span>`}`);
+      if (l.format) h += row(`${fin} name`, '', `<input type="text" data-c="name" data-i="${i}" value="${T.esc(l.name)}">`);
+      h += row(`${sp.on ? '' : X}Cutoff line`, sp.on ? 'every group' : 'optional', `<label class="gap"><input type="checkbox" data-c="cut" data-i="${i}" ${l.cut ? 'checked' : ''}><span>Add a cutoff line${l.format ? ` for ${fin}` : ''}</span></label>
+        ${l.cut ? `<div class="sub3"><label>Players above<input type="number" min="1" data-c="above" data-i="${i}" value="${T.esc(l.above)}" placeholder="later"></label>
+        <label>Line text<input type="text" data-c="text" data-i="${i}" value="${T.esc(l.text)}"></label>
+        <label>IFPA rank${i && !sp.on ? `<input type="number" min="1" data-c="rank" data-i="${i}" value="${T.esc(l.rank)}" placeholder="e.g. 1000">` : '<span class="small" style="display:block;padding-top:8px">open</span>'}</label></div>
+        <span class="small">Players above can stay empty if you don't know it yet - then add the line later with Manage cutoffs (Players or Standings tab).${i && !sp.on ? ' IFPA rank: players ranked this or better can\'t play this finals.' : ''}</span>` : ''}`);
+    });
+    if (!sp.on && L[L.length - 1].format) h += row('', '', `<div><button class="btn sm sec" data-c="add" type="button">+ Add another finals</button></div>`);
     T.inpage.block('tdp-cut-create', foot, 'before', `<div style="margin:0 0 20px">${h}</div>`, onCreateEvent);
   }
   function onCreateEvent(e) {
@@ -283,20 +286,22 @@ TDP.cutoffs = (() => {
     const i = +el.dataset.i, L = copts.lines, sp = copts.split;
     if (e.type === 'click' && c === 'add') L.push(newLine(L.length));
     else if (e.type === 'click' && c === 'rm') L.splice(i, 1);
-    else if (e.type === 'change' && c === 'on') copts.on = el.checked;
     else if (e.type === 'change' && c === 'split') sp.on = el.checked;
     else if (e.type === 'change' && c === 'ngroups') { const n = Math.max(2, Math.min(6, Math.round(+el.value || 2))); while (sp.groups.length < n) sp.groups.push(`Group ${sp.groups.length + 1}`); sp.groups.length = n; }
     else if (e.type === 'change' && c === 'gname') { sp.groups[i] = el.value.trim() || `Group ${i + 1}`; T.store.set('cutoffs:create', copts); return; }
-    else if (e.type === 'change' && c === 'finals') L[i].finals = el.checked;
-    else if ((e.type === 'input' || e.type === 'change') && ['above', 'text', 'rank', 'name', 'format'].includes(c)) { L[i][c] = el.value; T.store.set('cutoffs:create', copts); return; }
+    else if (e.type === 'change' && c === 'cut') L[i].cut = el.checked;
+    else if (e.type === 'change' && c === 'format') L[i].format = el.value;
+    else if (e.type === 'change' && ['above', 'text', 'rank', 'name'].includes(c)) { L[i][c] = el.value; T.store.set('cutoffs:create', copts); return; }
     else return;
     T.store.set('cutoffs:create', copts); createRender();
   }
   if (!T.isFrame) document.addEventListener('click', e => {
-    const b = e.target.closest && e.target.closest('button'); if (!b || !onCreatePage() || !/^Create tournament$/i.test(T.txt(b)) || !copts || !copts.on) return;
+    const b = e.target.closest && e.target.closest('button'); if (!b || !onCreatePage() || !/^Create tournament$/i.test(T.txt(b)) || !copts) return;
+    const sp = copts.split, lines = (sp.on ? copts.lines.slice(0, 1) : copts.lines).map(l => ({ ...l }));
+    if (!sp.on && !lines.some(l => l.format || l.cut)) return;   // nothing to set up
     const m = document.querySelector('main'), v = sel => ((m && m.querySelector(sel)) || {}).value || '';
-    const split = copts.split.on ? { groups: [...copts.split.groups], base: v('#name').trim(), format: v('#format'), date: v('#startDate'), time: v('#startTime'), test: !!(m && m.querySelector('#test-enabled') && m.querySelector('#test-enabled').checked) } : null;
-    T.store.set('cutoffs:pending', { lines: (split ? copts.lines.slice(0, 1) : copts.lines).map(l => ({ ...l })), split, at: Date.now() });
+    const split = sp.on ? { groups: [...sp.groups], base: v('#name').trim(), format: v('#format'), date: v('#startDate'), time: v('#startTime'), test: !!(m && m.querySelector('#test-enabled') && m.querySelector('#test-enabled').checked) } : null;
+    T.store.set('cutoffs:pending', { lines, split, at: Date.now() });
   }, true);
   // on the new tournament's page: Matchplay's cutoff lines, the finals, and the rank cuts (split: the other groups + finals)
   async function after(tid) {
@@ -304,22 +309,25 @@ TDP.cutoffs = (() => {
     const p = await T.store.get('cutoffs:pending', null);
     if (!p || Date.now() - p.at > 120e3) return;
     await T.store.del('cutoffs:pending');
-    const lines = p.lines.map(l => ({ above: Math.max(1, Math.round(+l.above || 8)), text: l.text }));
-    const steps = [{ tid, page: 'overview', op: 'setCutoffs', args: { lines }, label: 'Adding the cutoff lines' }];
+    // cutoff lines in order, as far as they have a number (a later line can't come first: its letter would change)
+    const withNum = []; for (const l of p.lines) { if (!(l.cut && +l.above > 0)) break; withNum.push(l); }
+    const lines = withNum.map(l => ({ above: Math.round(+l.above), text: l.text }));
+    const steps = lines.length ? [{ tid, page: 'overview', op: 'setCutoffs', args: { lines }, label: `Adding the cutoff line${lines.length === 1 ? '' : 's'}` }] : [];
     if (p.split) {
       const S = p.split, key = String(tid), nm = g => `${S.base} - ${g}`, f = p.lines[0];
       await T.store.set('split:build:' + key, { groups: [tid], finals: null, names: { [tid]: S.groups[0] } });
       steps.push({ tid, page: 'edit', op: 'renameTournament', args: { name: nm(S.groups[0]) }, label: `Naming this one "${nm(S.groups[0])}"` });
       S.groups.slice(1).forEach(g => steps.push({ tid, page: 'new', op: 'createTournament', args: { key, role: 'group', name: nm(g), short: g, format: S.format, date: S.date, time: S.time, test: S.test, lines }, label: `Creating ${nm(g)}` }));
-      if (f.finals) {
-        steps.push({ tid, page: 'new', op: 'createTournament', args: { key, role: 'finals', name: nm(f.name || 'Finals'), short: f.name || 'Finals', format: f.format || 'group_bracket', date: S.date, time: S.time, test: S.test }, label: `Creating ${nm(f.name || 'Finals')}` });
+      if (f.format) {
+        steps.push({ tid, page: 'new', op: 'createTournament', args: { key, role: 'finals', name: nm(f.name || 'Finals'), short: f.name || 'Finals', format: f.format, date: S.date, time: S.time, test: S.test }, label: `Creating ${nm(f.name || 'Finals')}` });
         steps.push({ tid, page: 'overview', op: 'splitLink', args: { key }, label: 'Linking the groups to the finals' });
       }
     } else {
-      const divs = {}; p.lines.forEach((l, i) => { if (i) divs[T.letter(i)] = { cutoff: +l.rank || null, label: null }; });
-      await T.loadT(tid); await T.saveT(tid, { divs });
-      p.lines.forEach((l, i) => { if (l.finals) steps.push({ tid, page: 'playoffs', op: 'createPlayoff', args: { name: l.name || `${T.letter(i)} Finals`, format: l.format || 'group_bracket', limit: Math.max(2, Math.round(+l.above || 8)) }, label: `Creating ${l.name || T.letter(i) + ' Finals'}` }); });
+      const divs = {}; withNum.forEach((l, i) => { if (i) divs[T.letter(i)] = { cutoff: +l.rank || null, label: null }; });
+      if (Object.keys(divs).length) { await T.loadT(tid); await T.saveT(tid, { divs }); }
+      p.lines.forEach((l, i) => { if (l.format) steps.push({ tid, page: 'playoffs', op: 'createPlayoff', args: { name: l.name || `${T.letter(i)} Finals`, format: l.format, limit: l.cut && +l.above > 0 ? Math.max(2, Math.round(+l.above)) : null }, label: `Creating ${l.name || T.letter(i) + ' Finals'}` }); });
     }
+    if (!steps.length) return;
     const wait = async () => { for (let k = 0; k < 400 && T.jobs.active(); k++) await T.sleep(1500); };   // (Quick test setup may run first)
     await wait();
     try { await T.jobs.start(p.split ? 'Split qualifying and finals' : 'Cutoffs and finals', steps); } catch (e) { T.panel.say(e.message || String(e), 'err'); }

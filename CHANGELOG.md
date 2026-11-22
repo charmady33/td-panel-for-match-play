@@ -2,6 +2,9 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.31.0 - 2026-11-22
+- Create new tournament (item 122): Split qualifying is its own option (no longer under "Cutoffs and finals"); the finals rows are always there - Format starts at "No finals", Name shows once a format is picked; the cutoff line is optional with its own checkbox, and Players above can stay empty (add the line later with Manage cutoffs - the finals is then created without a set size). Split qualifying: check-in waits until every group has its cutoff line.
+
 ## 0.30.0 - 2026-11-22
 - Max match play: the Auto create box has its own full-width row under the Active games / Remaining games / Avg. cards (item 114).
 - Dark mode everywhere: everything the extension adds follows Match Play's dark mode (it was never detected - Match Play marks it on the page body) and switches with it (item 115).
