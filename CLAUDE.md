@@ -1,11 +1,11 @@
 # TD Panel for Match Play — notes for Claude
 
 Chrome MV3 extension for pinball tournament directors on app.matchplay.events. Tools are built into Matchplay's own
-pages (no sidebar). Current version: **0.32.0** (see README.md for what each version added).
+pages (no sidebar). Current version: **0.33.0** (see README.md for what each version added).
 
 ## How the maintainer (Clark) wants to work
 - **Propose a plan first, then wait for "code it".** Don't change code until he says so. Number each proposed item
-  (the next free number is **130**; 35 is agreed and waiting — see docs/PENDING.md).
+  (the next free number is **135**; 35 is agreed and waiting — see docs/PENDING.md).
 - Edit files in place with targeted changes; don't rewrite whole files.
 - Explain in plain language; he's a TD, not a developer. Keep messages short and concrete.
 - Each release: bump `manifest.json` "version", `TDP.VERSION` in `src/util.js` and `package.json`; add the version at
@@ -58,6 +58,8 @@ pages (no sidebar). Current version: **0.32.0** (see README.md for what each ver
     `split.js` split qualifying (groups → one finals: tstate `split`, alternating seeds, stand-in qualifying for the finals view, Link groups on a finals' Overview); `maxmp.js` max match play (auto create matches, Waiting for note, progress, fill N); `smart.js` "Any category (game time)" round option (planner + Start round window) and down-machine bank fixes;
     `plays.js` Stats → Plays sub-tab; `timers.js` Matches group Est. + game timers, Stats Rounds Max est.; `quicktest.js` Quick test setup on Create new tournament; `rounds.js` "New rounds use" default + redo of rounds started elsewhere; `live.js` real-time socket for open tabs (bg.js has its own); `deltest.js` Delete test tournaments; `panel.js` header chip, toasts, token prompt; `main.js` wiring,
     one MutationObserver page watcher, auto close/start, auto banks/assign/fill, background-window runner.
+  - Automatic options (main.js `autos()`): one pass at a time in a fixed order; each marks its round/player/change as handled
+    only after `T.jobs.start` succeeded; a refused start (`T.jobs.isBusyErr`) is silent and retried when the task ends (item 130).
   - `bg.js` background watcher (alarms, ~1/min): opens a minimized window for tournaments with automatic options
     when no tab is open; badge; notifications. `popup/` lists the TD's events (qualifying + finals) and the token.
 

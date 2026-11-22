@@ -66,7 +66,15 @@ TDP.jobs = (() => {
   // step: { tid, page: 'players'|'banks'|'matches'|..., op, args, label }
   // opts.after = { what, ...data }: when the task is done, the window that started it opens again (handlers below)
   const afterHandlers = {};
+  let starting = false;
   async function start(title, steps, opts = {}) {
+    if (starting || (job && !job.done && !job.error)) throw new Error('Another task is still running.');
+    // item 130: one task at a time across every Match Play tab - another tab's task still beating counts too
+    starting = true;
+    try {
+      const other = await T.store.get('job', null);
+      if (other && !other.done && !other.error && other.owner !== T.tabId && Date.now() - (other.beat || other.startedAt || 0) < 30000) throw new Error('Another task is still running.');
+    } finally { starting = false; }
     if (job && !job.done && !job.error) throw new Error('Another task is still running.');
     const frame = canFrame();
     if (!frame) T.busy.freeze();   // backup mode: snapshot what's on screen before anything moves
@@ -142,6 +150,7 @@ TDP.jobs = (() => {
       b.names[id] = a.short || a.name;
       await T.store.set(k, b);
       const more = [];
+      if (a.role === 'finals' && a.size) more.push({ tid: id, page: 'overview', op: 'bracketSize', args: { size: a.size }, label: `${a.short || a.name}: Bracket size ${a.size}` });   // (item 131: cutoff × groups)
       if (a.role !== 'finals' && a.lines && a.lines.length) more.push({ tid: id, page: 'overview', op: 'setCutoffs', args: { lines: a.lines }, label: `${a.short || a.name}: cutoff line` });
       // item 127: quick test - this group's share of players (none from another group) and the same games as group 1
       const qs = a.role !== 'finals' && a.test ? await T.store.get('qt:split', null) : null;
@@ -178,6 +187,7 @@ TDP.jobs = (() => {
       if (more.length) { job.steps.splice(job.i + 1, 0, ...more); await save(); }
       return `${Object.keys(vals).length} setting${Object.keys(vals).length === 1 ? '' : 's'} read`;
     },
+    async bracketSize(a) { try { const ch = await T.mp.setSetting('Bracket size', a.size); return ch ? `Bracket size ${a.size}` : `Bracket size already ${a.size}`; } catch (e) { return `Bracket size not set (${e.message}) - set it to ${a.size} on the finals' Overview`; } },
     async setSetting(a) { const ch = await T.mp.setSetting(a.label, a.value); return ch ? `${a.label} updated` : `${a.label} already the same`; },
     async linkArenas(a) {
       try { const n = await T.mp.linkArenas(a.names); return `${n} linked`; }
@@ -520,5 +530,6 @@ TDP.jobs = (() => {
   // 0..1 across the whole task (steps + progress inside the current step)
   const fraction = j => { j = j || job; if (!j) return 0; const n = j.steps.length, sub = j.sub && j.sub.total ? j.sub.done / j.sub.total : 0; return Math.min(1, (Math.min(j.i, n) + (j.i < n ? sub : 0)) / n); };
 
-  return { afterLoad, runsHere, afterHandlers, init, start, cancel, resume, retry, active, mine, fraction, counter, running: () => running, get: () => job, on: f => listeners.add(f) };
+  const isBusyErr = e => /Another task is still running/.test((e && e.message) || String(e || ''));
+  return { isBusyErr, afterLoad, runsHere, afterHandlers, init, start, cancel, resume, retry, active, mine, fraction, counter, running: () => running, get: () => job, on: f => listeners.add(f) };
 })();

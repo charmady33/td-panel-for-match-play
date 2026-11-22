@@ -2,6 +2,12 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.33.0 - 2026-11-23
+- Automatic options take turns: one at a time, each counted as done only once its task has really started; if a task is already running they wait and try again when it ends - no more red "Another task is still running" popups, and nothing is skipped (assign banks, random results, round redo, games on/off in other events, new players' labels, split groups staying matched). A task also can't start while another Match Play tab is running one (item 130).
+- Split qualifying: the finals' Bracket size is set to cutoff × groups (e.g. 16 + 16 = 32), and follows the groups' cutoff line (item 131).
+- Finals check-in: every backup listed (no Show more); "Not playing" with Undo by each player; the next backup in line is marked (split: from the same group); backups tied for that spot get Break tie - split: within the group (items 132, 134).
+- Split qualifying: the group by each seed - S1 · Late, S2 · Early, B1 · Early (item 133).
+
 ## 0.32.0 - 2026-11-22
 - Fix: split qualifying from Create new tournament stopped at "Creating … Late Group" - its steps on the Create page opened a wrong address (item 125).
 - Clearer progress card: what it's doing right now, how long the step has taken, a Details list of every step (done / now / to do), and a "Still waiting on…" line when nothing has moved for 30 s (item 126).

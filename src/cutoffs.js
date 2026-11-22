@@ -99,14 +99,15 @@ TDP.cutoffs = (() => {
       if (!known) { await T.saveT(D.tid, { knownPlayers: ids }); return; }   // first look: nothing to catch up on
       const fresh = ids.filter(id => !known.includes(id)), rs = ranges(cutsOf(D));
       if (fresh.length && rs.length) steps.push({ tid: D.tid, page: 'players', op: 'eligApply', args: { tid: D.tid, ranges: rs, only: true }, label: `Eligibility labels for ${fresh.length} new player${fresh.length === 1 ? '' : 's'}` });
-      if (fresh.length || ids.length !== known.length) await T.saveT(D.tid, { knownPlayers: ids });
+      if (!(fresh.length && rs.length) && ids.length !== known.length) await T.saveT(D.tid, { knownPlayers: ids });   // (with labels to add: saved once the task has started - item 130)
     }
     const sg = staffGroups(D.t), sig = JSON.stringify(sg.map(g => [g.ids, g.labels]));
-    if (sg.length && (st.staffTried !== sig || Date.now() - (st.staffTriedAt || 0) > 30 * 60e3)) { steps.push({ tid: D.tid, page: 'players', op: 'staffLabels', args: { tid: D.tid }, label: 'TD and Scorekeeper labels' }); await T.saveT(D.tid, { staffTried: sig, staffTriedAt: Date.now() }); }
+    let staffMark = null;
+    if (sg.length && (st.staffTried !== sig || Date.now() - (st.staffTriedAt || 0) > 30 * 60e3)) { steps.push({ tid: D.tid, page: 'players', op: 'staffLabels', args: { tid: D.tid }, label: 'TD and Scorekeeper labels' }); staffMark = { staffTried: sig, staffTriedAt: Date.now() }; }
     else if (steps.length) steps.push({ tid: D.tid, page: 'players', op: 'staffLabels', args: { tid: D.tid }, label: 'TD and Scorekeeper labels' });
     if (!steps.length) return;
     autoAt = Date.now();
-    try { await T.jobs.start('Player labels', steps); } catch (e) { /* another task is running: next time */ }
+    try { await T.jobs.start('Player labels', steps); await T.saveT(D.tid, { ...(staffMark || {}), ...(isQual(D) ? { knownPlayers: ids } : {}) }); } catch (e) { /* another task is running: next time (nothing marked yet) */ }
   }
 
   // ---------- Players tab bar + Standings button ----------
@@ -319,7 +320,7 @@ TDP.cutoffs = (() => {
       steps.push({ tid, page: 'edit', op: 'renameTournament', args: { name: nm(S.groups[0]) }, label: `Naming this one "${nm(S.groups[0])}"` });
       S.groups.slice(1).forEach(g => steps.push({ tid, page: 'new', op: 'createTournament', args: { key, role: 'group', name: nm(g), short: g, format: S.format, date: S.date, time: S.time, test: S.test, lines }, label: `Creating ${nm(g)}` }));
       if (f.format) {
-        steps.push({ tid, page: 'new', op: 'createTournament', args: { key, role: 'finals', name: nm(f.name || 'Finals'), short: f.name || 'Finals', format: f.format, date: S.date, time: S.time, test: S.test }, label: `Creating ${nm(f.name || 'Finals')}` });
+        steps.push({ tid, page: 'new', op: 'createTournament', args: { key, role: 'finals', name: nm(f.name || 'Finals'), short: f.name || 'Finals', format: f.format, date: S.date, time: S.time, test: S.test, size: lines.length ? lines[0].above * S.groups.length : null }, label: `Creating ${nm(f.name || 'Finals')}` });
         steps.push({ tid, page: 'overview', op: 'splitLink', args: { key, full: Object.fromEntries(S.groups.map(g => [g, nm(g)])) }, label: 'Linking the groups to the finals' });
       }
     } else {

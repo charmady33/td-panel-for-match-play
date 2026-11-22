@@ -207,7 +207,7 @@ table.rg td{border:0;padding:4px 10px;text-align:center}input.ob{width:36px;heig
       <div class="df"><a class="btn sec" href="/tournaments/${qidOf(D)}/resolve-ties">Resolve ties page</a><button class="btn" data-act="close">Okay</button></div></div></div></div>`;
   }
 
-  const KIND = { cutline: 'Cut line', boundary: 'Cut line (eligibility)', bye: 'Bye', pick: 'Game picks', seeding: 'Seeding', optional: 'Optional' };
+  const KIND = { cutline: 'Cut line', boundary: 'Cut line (eligibility)', bye: 'Bye', pick: 'Game picks', seeding: 'Seeding', optional: 'Optional', backup: 'Backups' };
   function draw() {
     if (!host || !cur || !cur.tie) return;
     const D = T.data.D, t = cur.tie, rec = store(D)[cur.key] || {}, all = t.players.map(r => r.playerId), ids = playIds(t), outs = outIds(t);
@@ -215,7 +215,7 @@ table.rg td{border:0;padding:4px 10px;text-align:center}input.ob{width:36px;heig
       const d = t.div, p = (T.data.playerMap(D.qual) || {})[id];
       return d && T.finals.ineligible(p, d, T.finals.ranksOf(D)) ? `${d.letter} Ineligible: doesn't play this tiebreaker` : `not in ${d ? d.letter + ' finals' : 'this division'}: doesn't play this tiebreaker`;
     };
-    const cutTie = t.kind === 'cutline' || t.kind === 'boundary', bubble = cutTie || t.kind === 'optional';   // optional ties: same window as cut-line ties
+    const cutTie = t.kind === 'cutline' || t.kind === 'boundary', bubble = cutTie || t.kind === 'optional' || t.kind === 'backup';   // (item 132: backups tied for the next spot)   // optional ties: same window as cut-line ties
     let body = '', foot = '';
     const head = `<div class="dh">Tie · positions ${t.pos}–${t.pos + all.length - 1}<span class="badge ${bubble ? 'b-rose' : t.kind === 'optional' ? 'b-gray' : 'b-amber'}">${KIND[t.kind] || 'Tie'}</span></div>`;
     const first = t.waitFor && !(store(D)[keyOf(t.waitFor)] || {}).status ? t.waitFor : null;

@@ -138,12 +138,13 @@ TDP.split = (() => {
     if (!keys.length && !cutCh && !added.length && !gone.length && !flip.length) return;
     syncing = true;
     try {
-      const steps = [], targets = [], said = [];
+      const steps = [], targets = [], said = [], snaps = [];   // (item 130: the snapshots are saved only once the task has started)
       for (const g of s.groups) {
         if (g === D.tid) continue;
         const tg = await T.data.loadTournament(g, 0); if (!tg) continue;
         const name = nameOf(s, g, tg), before = cfg(tg), labels = keys.filter(k => tg[k] === undefined || JSON.stringify(tg[k]) !== now[k]).map(k => KEYS[k]);
         if (labels.length) { targets.push({ tid: g, name, labels }); said.push(`${name}: ${labels.join(', ')}`); }
+        if (cutCh && before.cut !== now.cut && !said.some(x => /Bracket size/.test(x))) { const per = +((D.t.playoffsCutoffs || [])[0] || {}).value || 0; if (per) { steps.push({ tid: s.finals, page: 'overview', op: 'bracketSize', args: { size: per * s.groups.length }, label: `Finals: Bracket size ${per * s.groups.length}` }); said.push(`Finals: Bracket size ${per * s.groups.length}`); } }   // (item 131)
         if (cutCh && before.cut !== now.cut) { steps.push({ tid: g, page: 'overview', op: 'setCutoffs', args: { lines: (D.t.playoffsCutoffs || []).map(c => ({ above: +c.value, text: c.text || '' })) }, label: `${name}: cutoff line` }); said.push(`${name}: cutoff line`); }
         const ta = before.arenas, am = {}; for (const a of tg.arenas || []) am[a.name] = a.arenaId;
         const add = added.filter(n => !(n in ta));
@@ -155,14 +156,16 @@ TDP.split = (() => {
         const after = { ...before, arenas: { ...ta } };
         keys.forEach(k => { after[k] = now[k]; }); if (cutCh) after.cut = now.cut;
         add.forEach(n => { after.arenas[n] = 'on'; }); Object.entries(want).forEach(([n, v]) => { if (n in after.arenas) after.arenas[n] = v; });
-        await T.loadT(g); await T.saveT(g, { splitSnap: after });
+        snaps.push([g, after]);
       }
-      await T.saveT(D.tid, { splitSnap: now });
+      snaps.push([D.tid, now]);
+      const keep = async () => { for (const [g, sn] of snaps) { if (!T.tstate[g]) await T.loadT(g); await T.saveT(g, { splitSnap: sn }); } };
       if (targets.length) steps.unshift({ tid: D.tid, page: 'overview', op: 'readSettings', args: { labels: [...new Set(targets.flatMap(x => x.labels))], targets }, label: `Reading the changed setting${keys.length === 1 ? '' : 's'} in ${nameOf(s, D.tid, D.t)}` });
-      if (!steps.length) return;
-      T.panel.say(`Keeping the groups the same - ${said.join(' · ')}`);
+      if (!steps.length) { await keep(); return; }
       await T.jobs.start('Keeping the groups the same', steps);
-    } catch (e) { T.warn('split sync', e); }
+      await keep();
+      T.panel.say(`Keeping the groups the same - ${said.join(' · ')}`);
+    } catch (e) { if (!T.jobs.isBusyErr(e)) T.warn('split sync', e); }   // (another task running: tried again when it ends)
     finally { syncing = false; }
   }
 

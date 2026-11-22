@@ -66,7 +66,6 @@ tr.capped td{opacity:.55}
     return true;
   }
 
-  const more = new Set();   // divisions showing all their backups
   let gf = 0;   // split qualifying: show one group only (item 120); 0 = all
   let reloadedFor = 0;
   const put = (w, h) => { const e = w.querySelector('.embed'); if (e.dataset.h !== h) { e.dataset.h = h; e.innerHTML = h; } };
@@ -116,26 +115,40 @@ tr.capped td{opacity:.55}
     const vis = r => !gf || r.splitGroup === gf;
     for (const x of divs) {
       const f = x.finals, started = f && f.t && f.t.status !== 'planned';
-      const fp = x.inFinals, cap = (f && f.t && f.t.bracketSize) || x.size;   // the finals' own bracket size, else the cut line
+      const fp = x.inFinals, cap = D.split ? x.size : ((f && f.t && f.t.bracketSize) || x.size);   // (split: every group's qualifiers - item 131)   // the finals' own bracket size, else the cut line
       const activeNow = id => { const jd = f && justDone.get(f.tid + ':' + id); if (jd) return jd === 'on'; const p = fp[id]; return !!(p && (p.tournamentPlayer || {}).status === 'active'); };
       const wantOf = id => { const pend = pending.get(id), working = inJob.get(id); return pend && pend.div === x.i ? pend.on : working ? working === 'on' : activeNow(id); };
       // who will be in: everyone active (or just checked in), ticked, or being checked in
       const ids = new Set([...Object.keys(fp).map(Number), ...[...pending.entries()].filter(([, c]) => c.div === x.i).map(([id]) => id), ...inJob.keys()]);
       const inN = [...ids].filter(wantOf).length, full = !!cap && inN >= cap;
       const lockMsg = started ? `${x.letter} Finals has started: check-in is locked. To swap a player, use Matchplay's Activate / Deactivate above.` : '';
+      // item 134: "Not playing" (saved for this finals); item 132: the next backup(s) in line - per group with split qualifying
+      const outs = (T.tstate[D.tid] || {}).ckOut || {}, isOut = id => !!outs[id];
+      const gOf = r => D.split ? r.splitGroup : 0, gName = g => g && D.split ? T.split.nameOf(D.split, g, null).replace(/\s*group$/i, '') : '';
+      const next = new Set(), ties = [];
+      for (const g of [...new Set(x.picks.map(gOf))]) {
+        const open = x.picks.filter(r => gOf(r) === g && isOut(r.playerId)).length; if (!open) continue;
+        const cand = x.backups.filter(r => gOf(r) === g && !isOut(r.playerId) && !wantOf(r.playerId));
+        cand.slice(0, open).forEach(r => next.add(r.playerId));
+        // a tie at the last spot that opened: those players play it off (only within the group)
+        const pts = r => Number(r.points), last = cand[open - 1];
+        if (last && cand[open] && pts(cand[open]) === pts(last)) ties.push({ g, rows: cand.filter(r => pts(r) === pts(last)) });
+      }
       const row = (r, label, isBackup) => {
         const pend = pending.get(r.playerId), working = inJob.get(r.playerId), want = wantOf(r.playerId);
+        if (isOut(r.playerId)) return `<tr class="capped"><td><input class="ck" type="checkbox" disabled></td><td class="small">${label}${gName(gOf(r)) ? ` · ${T.esc(gName(gOf(r)))}` : ''}</td><td>${T.esc(r.p.name)}</td><td><span class="badge b-rose">Not playing</span> <button class="link" data-act="undo" data-p="${r.playerId}" data-div="${x.i}">Undo</button></td></tr>`;
         const state = working ? `<span class="badge b-amber">${want ? 'Checking in…' : 'Taking out…'}</span>`
           : pend ? `<span class="badge b-amber">${want ? 'Will check in' : 'Will take out'}</span>`
-          : want ? '<span class="badge b-green">Checked in</span>' : '<span class="badge b-gray">Not checked in</span>';
+          : want ? '<span class="badge b-green">Checked in</span>' : next.has(r.playerId) ? `<span class="badge b-indigo">Next${gName(gOf(r)) ? ' for ' + T.esc(gName(gOf(r))) : ' in line'}</span>` : '<span class="badge b-gray">Not checked in</span>';
         const from = isBackup && r.from ? ` <span class="small">(in ${r.from.letter})</span>` : '';
         const capped = full && !want, off = !f || started || working || capped;
         const tip = started ? lockMsg : capped ? `${x.letter} Finals is full (${inN} of ${cap}). Untick a player to check someone else in.` : '';
         return `<tr class="${pend || working ? 'pend' : isBackup ? 'back' : ''}${capped ? ' capped' : ''}"><td><input class="ck" type="checkbox" data-p="${r.playerId}" data-div="${x.i}" ${want ? 'checked' : ''} ${off ? 'disabled' : ''} ${tip ? `title="${T.esc(tip)}"` : ''}></td>
-          <td class="small">${label}</td><td>${T.esc(r.p.name)}${from}</td><td>${state}</td></tr>`;
+          <td class="small">${label}${gName(gOf(r)) ? ` · ${T.esc(gName(gOf(r)))}` : ''}</td><td>${T.esc(r.p.name)}${from}</td><td>${state} ${started || working ? '' : `<button class="link" data-act="out" data-p="${r.playerId}" data-div="${x.i}">Not playing</button>`}</td></tr>`;
       };
       const extras = x.finalsPlayers.filter(p => !x.picks.some(r => r.playerId === p.playerId) && !x.backups.some(r => r.playerId === p.playerId));
-      const showAll = more.has(x.i), bks = showAll ? x.backups : x.backups.slice(0, 3);
+      const bks = x.backups;   // (item 132: every backup listed)
+      const tieRows = ties.map(t => `<tr><td colspan="4"><div class="callout warn" style="margin:4px 0">${t.rows.map(r => T.esc(r.p.name)).join(', ')} are tied on ${Number(t.rows[0].points)} points${gName(t.g) ? ` in ${T.esc(gName(t.g))}` : ''} for the next spot. <button class="btn sm" data-act="tie" data-g="${t.g || ''}" data-ids="${t.rows.map(r => r.playerId).join(',')}">Break tie</button></div></td></tr>`).join('');
       const seedNote = f && f.t && f.t.seeding && f.t.seeding !== 'manual' ? `<div class="small" style="padding:6px 12px">Seeding is ${T.esc(f.t.seeding)} in this finals: seeds aren't set from here.</div>` : '';
       h += `<div class="card"><div class="ch" style="border-left:4px solid ${(T.panel.cutColor(x.color))[2]}"><span class="h">${x.letter} Finals · top ${cap}${x.i ? ` (${x.letter}-eligible)` : ''}</span>
           ${f ? `<span class="badge ${inN === cap ? 'b-green' : 'b-amber'}">${inN} / ${cap} checked in</span>` : '<span class="badge b-amber">No playoff linked</span>'}${started ? '<span class="badge b-green">Started</span>' : ''}</div>
@@ -146,9 +159,8 @@ tr.capped td{opacity:.55}
         <table><tr><th style="width:36px">In</th><th style="width:60px">Seed</th><th>Name</th><th>Status</th></tr>
         ${x.picks.map((r, i) => vis(r) ? row(r, 'S' + (i + 1), false) : '').join('')}
         ${extras.map(p => { const r = T.finals.order(D).find(q => q.playerId === p.playerId); return r ? row(r, 'Added', true) : ''; }).join('')}
-        ${x.backups.length ? `<tr><th colspan="4">Backups</th></tr>${bks.map((r, i) => vis(r) ? row(r, 'B' + (i + 1), true) : '').join('')}` : ''}
+        ${x.backups.length ? `<tr><th colspan="4">Backups</th></tr>${tieRows}${bks.map((r, i) => vis(r) ? row(r, 'B' + (i + 1), true) : '').join('')}` : ''}
         </table>
-        ${x.backups.length > 3 ? `<div style="padding:6px 12px"><button class="link" data-act="more" data-div="${x.i}">${showAll ? 'Show less' : `Show more (${x.backups.length - 3})`}</button></div>` : ''}
         ${seedNote}</div>`;
     }
     put(w, h);
@@ -176,7 +188,28 @@ tr.capped td{opacity:.55}
     if (a.dataset.act === 'clear') { pending.clear(); savePending(T.data.D.tid); render(); }
     if (a.dataset.act === 'retry') { T.api.clear(); T.data.refresh(true); }
     if (a.dataset.act === 'gf') { gf = +a.dataset.g; render(); return; }
-    if (a.dataset.act === 'more') { const i = +a.dataset.div; if (more.has(i)) more.delete(i); else more.add(i); render(); }
+    if (a.dataset.act === 'out' || a.dataset.act === 'undo') return outClick(a);
+    if (a.dataset.act === 'tie') return tieClick(a);
+  }
+
+  // item 134: Not playing / Undo - a checked-in player is queued to be taken out (Undo: back in)
+  async function outClick(a) {
+    const D = T.data.D, id = +a.dataset.p, div = +a.dataset.div, outs = { ...((T.tstate[D.tid] || {}).ckOut || {}) };
+    const x = F().plan(D).find(o => o.i === div), p = x && x.inFinals[id], st = p && (p.tournamentPlayer || {}).status;
+    if (a.dataset.act === 'out') { outs[id] = true; if (st === 'active') pending.set(id, { div, on: false }); else pending.delete(id); }
+    else { delete outs[id]; if (pending.has(id)) pending.delete(id); else if (st === 'inactive') pending.set(id, { div, on: true }); }
+    await T.saveT(D.tid, { ckOut: outs }); await savePending(D.tid);
+    render();
+  }
+  // item 132: backups tied for the next spot - the tiebreaker window (split qualifying: on that group's Standings tab)
+  function tieClick(a) {
+    const D = T.data.D, ids = a.dataset.ids.split(',').map(Number), g = +a.dataset.g;
+    if (D.split && g) { location.href = `/tournaments/${g}/standings#tdp-tie=${ids.join('-')}`; return; }
+    const t = backupTie(D, ids); if (t) T.ties.open(D, t);
+  }
+  function backupTie(D, ids) {
+    const rows = T.finals.order(D).filter(r => ids.includes(r.playerId)); if (rows.length < 2) return null;
+    return { kind: 'backup', pos: Math.min(...rows.map(r => r.position)), players: rows, spots: 1, why: `Backups tied on ${Number(rows[0].points)} points - who is next in line for the finals`, reasons: [`${rows.length} backups are tied on ${Number(rows[0].points)} points; the order decides who is pulled into the finals first.`] };
   }
 
   // build one job: per finals tournament add / activate / deactivate, fix seeds, then come back here
@@ -236,6 +269,8 @@ tr.capped td{opacity:.55}
     let card = table; while (card.parentElement && card.parentElement.tagName !== 'MAIN' && !/rounded|shadow/.test(card.className || '')) card = card.parentElement;
     if (!ready) { T.inpage.block('tdp-ck-bar', card, 'before', `<div class="callout" style="margin:0 0 12px">Finals check-in opens here once ${D.split ? 'every qualifying group is' : 'the qualifying is'} completed.</div>`); document.querySelectorAll('[data-tdp=ck]').forEach(e => e.remove()); return; }
     for (const f of D.finals) if (!T.tstate[f.tid]) { T.tstate[f.tid] = {}; T.loadT(f.tid).then(() => standings(T.data.D)); }   // (ticks made on the finals' tab)
+    const m = location.hash.match(/^#tdp-tie=([\d-]+)$/);
+    if (m && T.ties) { const t = backupTie(D, m[1].split('-').map(Number)); if (t) { history.replaceState(history.state, '', location.pathname); T.ties.open(D, t); } }
     const divs = F().plan(D), where = {};
     for (const x of divs) if (x.finals) for (const r of [...x.picks, ...x.backups]) if (!where[r.playerId]) where[r.playerId] = x;
     const job = T.jobs.get(), busy = !!(job && !job.done && !job.error);
@@ -250,8 +285,9 @@ tr.capped td{opacity:.55}
       if (!box) { box = document.createElement('input'); box.type = 'checkbox'; box.dataset.tdp = 'ck'; box.style.cssText = 'width:16px;height:16px;margin-right:8px;vertical-align:middle;accent-color:#4f46e5;cursor:pointer'; a.before(box); }
       box.dataset.p = pid; box.dataset.div = x.i; box.dataset.f = f.tid;
       if (box.checked !== want) box.checked = want;
-      box.disabled = !!(started || busy);
-      box.title = started ? `${x.letter} Finals has started` : `${x.letter} Finals check-in${pend ? (pend.on ? ' - will check in' : ' - will take out') : ''}`;
+      const out = !!((T.tstate[f.tid] || {}).ckOut || {})[pid];   // (item 134: marked Not playing on the finals check-in)
+      box.disabled = !!(started || busy || out);
+      box.title = out ? 'Not playing (undo it on the finals check-in)' : started ? `${x.letter} Finals has started` : `${x.letter} Finals check-in${pend ? (pend.on ? ' - will check in' : ' - will take out') : ''}`;
       box.style.outline = pend ? '2px solid #f59e0b' : '';
     }
     const n = ins.length + outs.length;

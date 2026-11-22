@@ -119,7 +119,7 @@ var TDP = window.TDP || (window.TDP = {});
     if (D.isTD === false && T.settings.token) { T.panel.unmount(); return; }   // not your tournament: stay out of the way
     T.panel.mount(); T.panel.render();
     T.embed.render(); T.inpage.render();
-    autoTick().then(autoAssign).then(autoFill).then(() => T.smart.downCheck()).then(() => T.rounds.guard(lock)).then(() => T.maxmp && T.maxmp.tick(T.data.D)).then(() => T.split && T.split.syncCheck(T.data.D)).catch(e => T.warn('auto', e));
+    autos();
   });
   let refreshedFor = null;
   T.jobs.on(j => {
@@ -196,12 +196,24 @@ var TDP = window.TDP || (window.TDP = {});
       }
       await T.jobs.start(last ? `Close ${r.name}` : `Close ${r.name} & start next round`, steps);
       state(last ? `closing ${r.name} - that was the last round` : `closing ${r.name} and starting the next round`);
-    } catch (e) { state('error: ' + (e.message || e)); }
+    } catch (e) { state(T.jobs.isBusyErr(e) ? 'waiting for the running task' : 'error: ' + (e.message || e)); }
     finally { autoBusy = false; }
   }
 
   // ---------- Assign banks: automatic option on the Matches tab (default off) ----------
   let assignBusy = false;
+  // item 130: the automatic options take turns - one pass at a time, in this order; a change while a pass runs = one more
+  // pass right after; and when a task finishes, a pass picks up whatever had to wait for it
+  let autoRun = false, autoAgain = false;
+  function autos() {
+    if (autoRun) { autoAgain = true; return; }
+    autoRun = true;
+    autoTick().then(autoAssign).then(autoFill).then(() => T.smart.downCheck()).then(() => T.rounds.guard(lock)).then(() => T.maxmp && T.maxmp.tick(T.data.D)).then(() => T.split && T.split.syncCheck(T.data.D))
+      .catch(e => T.warn('auto', e))
+      .finally(() => { autoRun = false; if (autoAgain) { autoAgain = false; setTimeout(autos, 0); } });
+  }
+  let jobWas = false;
+  T.jobs.on(() => { const a = T.jobs.active(); if (jobWas && !a && !off() && T.data.D && T.data.D.t) setTimeout(autos, 1500); jobWas = a; });
   async function autoAssign() {
     const D = T.data.D, tid = D.tid, st = T.tstate[tid] || {};
     // rounds started with "Any category (game time)" get their arenas from that instead
@@ -215,9 +227,9 @@ var TDP = window.TDP || (window.TDP = {});
       await T.bankplan.siblingBusy(D);   // (banks the other finals is playing right now are left out)
       const opts = T.bankplan.assignOptions(D);
       if (!opts.list.length) return;
-      await T.saveT(tid, { assignDoneRound: ctx.round.roundId });   // once per round, even if the TD stops the task
       await T.jobs.start(`Assign banks for ${ctx.round.name}`, T.bankplan.assignSteps(D, opts.ctx, opts.list[0]));
-    } catch (e) { T.panel.say('Assign banks: ' + (e.message || e), 'err'); }
+      await T.saveT(tid, { assignDoneRound: ctx.round.roundId });   // once per round, even if the TD stops the task (only once it really started - item 130)
+    } catch (e) { if (!T.jobs.isBusyErr(e)) T.panel.say('Assign banks: ' + (e.message || e), 'err'); }   // (another task running: tried again when it ends)
     finally { assignBusy = false; }
   }
 
@@ -238,9 +250,9 @@ var TDP = window.TDP || (window.TDP = {});
     fillBusy = true;
     try {
       const tbIds = D.games.filter(g => g.roundId === r.roundId && g.set === 9999).map(g => g.gameId);
-      await T.saveT(tid, { fillDoneRound: r.roundId, fillTbTried: [...new Set([...(st.fillTbTried || []), ...tbIds])].slice(-50) });
       await T.jobs.start(`Random results for ${r.name || 'this round'}`, [{ tid, page: 'matches', op: 'fillResults', args: { tid, roundId: r.roundId }, label: 'Entering random results' }]);
-    } catch (e) { T.panel.say('Random results: ' + (e.message || e), 'err'); }
+      await T.saveT(tid, { fillDoneRound: r.roundId, fillTbTried: [...new Set([...(st.fillTbTried || []), ...tbIds])].slice(-50) });   // (only once it really started - item 130)
+    } catch (e) { if (!T.jobs.isBusyErr(e)) T.panel.say('Random results: ' + (e.message || e), 'err'); }
     finally { fillBusy = false; }
   }
 

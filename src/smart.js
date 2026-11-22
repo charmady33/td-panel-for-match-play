@@ -377,10 +377,10 @@ TDP.smart = (() => {
     if (!D.qual || T.isFrame) return false;
     const st = T.tstate[D.tid] || {}, seen = st.arenaSeen || null, now = {};
     for (const a of D.t.arenas || []) now[a.arenaId] = isDown(a) ? 0 : 1;
-    if (JSON.stringify(seen) !== JSON.stringify(now)) await T.saveT(D.tid, { arenaSeen: now });
-    if (!seen) return false;   // first look: nothing changed yet
+    const mark = () => JSON.stringify(seen) !== JSON.stringify(now) ? T.saveT(D.tid, { arenaSeen: now }) : null;
+    if (!seen) { await mark(); return false; }   // first look: nothing changed yet
     const changed = Object.keys(now).filter(id => id in seen && seen[id] !== now[id]);
-    if (!changed.length) return false;
+    if (!changed.length) { await mark(); return false; }
     const fam = [{ tid: D.qual.tournamentId, t: D.qual }, ...(D.finals || []).map(f => ({ tid: f.tid, t: f.t }))].filter(x => x.tid !== D.tid && x.t && !T.isDone(x.t));   // (completed events are left alone)
     const steps = [];
     for (const id of changed) {
@@ -390,8 +390,9 @@ TDP.smart = (() => {
         steps.push({ tid: x.tid, page: 'arenas', op: 'arenaStatus', args: { arenaId: +id, active, name, tname: x.t.name || ('#' + x.tid) }, label: `${active ? 'Turning on' : 'Turning off'} ${name} in ${x.t.name || '#' + x.tid}` });
       }
     }
-    if (!steps.length) return false;
-    try { await T.jobs.start(`${steps.length === 1 ? steps[0].args.name : 'Games'} ${steps[0].args.active ? 'back on' : 'off'} in the other events too`, steps); return true; } catch (e) { return false; }
+    if (!steps.length) { await mark(); return false; }
+    // (item 130: remembered as done only once the task has really started - refused = tried again when the running one ends)
+    try { await T.jobs.start(`${steps.length === 1 ? steps[0].args.name : 'Games'} ${steps[0].args.active ? 'back on' : 'off'} in the other events too`, steps); await mark(); return true; } catch (e) { return false; }
   }
   // item 94: a finals gets every active arena of its qualifying by itself (Matchplay's "Add from qualifying" can miss some)
   async function famArenas(D) {
@@ -401,8 +402,7 @@ TDP.smart = (() => {
     if (!names.length) return false;
     const st = T.tstate[D.tid] || {}, sig = names.slice().sort().join('|');
     if (st.arenaCopySig === sig && Date.now() - (st.arenaCopyAt || 0) < 30 * 60e3) return false;   // tried already: not again and again
-    await T.saveT(D.tid, { arenaCopySig: sig, arenaCopyAt: Date.now() });
-    try { await T.jobs.start(`Copy ${names.length} arena${names.length === 1 ? '' : 's'} from qualifying`, [{ tid: D.tid, page: 'arenas', op: 'copyArenas', args: { names }, label: `Adding ${names.length} arena${names.length === 1 ? '' : 's'} from ${D.qual.name || 'qualifying'}` }]); return true; } catch (e) { return false; }
+    try { await T.jobs.start(`Copy ${names.length} arena${names.length === 1 ? '' : 's'} from qualifying`, [{ tid: D.tid, page: 'arenas', op: 'copyArenas', args: { names }, label: `Adding ${names.length} arena${names.length === 1 ? '' : 's'} from ${D.qual.name || 'qualifying'}` }]); await T.saveT(D.tid, { arenaCopySig: sig, arenaCopyAt: Date.now() }); return true; } catch (e) { return false; }
   }
   let downBusy = false;
   async function downCheck() {
@@ -429,7 +429,7 @@ TDP.smart = (() => {
         const items = loose.map(g => { const o = looseFits(D, g, est, rg)[0]; return o && { gameId: g.gameId, arenaId: o.id, name: o.name, group: g.set === 9999 ? 'Tiebreaker' : g.set + 1, index: g.index ?? 0 }; }).filter(Boolean);
         if (items.length) await T.jobs.start('A machine is down: moving its games', [{ tid, page: 'matches', op: 'smartAssign', args: { tid, roundId: r.roundId, items, change: true }, label: `Moving ${items.length} game${items.length === 1 ? '' : 's'} off the down machine` }]);
       }
-    } catch (e) { T.warn('downCheck', e); }
+    } catch (e) { if (T.jobs.isBusyErr(e)) await T.saveT(D.tid, { downSig: null }); else T.warn('downCheck', e); }   // (item 130: refused = tried again when the running task ends)
     finally { downBusy = false; }
   }
 

@@ -14,7 +14,7 @@ const T501 = { tournamentId: 501, name: 'Space - Early Group', status: 'complete
 const T502 = { tournamentId: 502, name: 'Space - Late Group', status: 'completed', type: 'group_matchplay', organizerId: 22114, players: late, arenas: [], banks: [], linkedTournaments: [], playoffsCutoffs: cut };
 const T503 = { tournamentId: 503, name: 'Space - Finals', status: 'planned', type: 'group_bracket', organizerId: 22114, seeding: 'manual', players: [], arenas: [], banks: [], linkedTournaments: [], playoffsCutoffs: [] };
 // Early: 74, 70, 70 (E2/E3 tied - Match Play lists E3 first), 66, 60. Late: 76, 70, 68, 66, 64.
-const S = { 501: [[602, 2, 70], [600, 1, 74], [601, 2, 70], [603, 4, 66], [604, 5, 60]], 502: [[700, 1, 76], [701, 2, 70], [702, 3, 68], [703, 4, 66], [704, 5, 64]] };
+const S = { 501: [[602, 2, 70], [600, 1, 74], [601, 2, 70], [603, 4, 66], [604, 4, 66]], 502: [[700, 1, 76], [701, 2, 70], [702, 3, 68], [703, 4, 66], [704, 5, 64]] };
 const st = id => S[id].map(([playerId, position, points]) => ({ playerId, position, points: points.toFixed(2), gamesPlayed: 12, manualTiebreakerGroup: null }));
 (async () => {
   const browser = await chromium.launch(); const page = await browser.newPage({ viewport: { width: 1300, height: 1200 } });
@@ -46,11 +46,20 @@ const st = id => S[id].map(([playerId, position, points]) => ({ playerId, positi
   const links = await page.evaluate(() => { const b = document.getElementById('tdp-links'); return b ? [...b.querySelectorAll('a')].map(a => a.textContent.trim()).join(' | ') : null; });
   ok(links === 'Early Group | Late Group | Finals', '120 links row: ' + links);
   // finals check-in: both groups, filter
-  const roster = () => page.evaluate(() => { const h = document.getElementById('tdp-embed'); return h ? [...h.shadowRoot.querySelectorAll('tr')].map(t => t.innerText.replace(/\s+/g, ' ').trim()).filter(x => /^S\d/.test(x)).map(x => x.split(' ')[1]).join(',') : 'NO CHECK-IN'; });
+  const roster = () => page.evaluate(() => { const h = document.getElementById('tdp-embed'); return h ? [...h.shadowRoot.querySelectorAll('tr')].map(t => t.innerText.replace(/\s+/g, ' ').trim()).filter(x => /^S\d/.test(x)).map(x => x.replace(/^S\d+( · \w+)? /, '').split(' ')[0]).join(',') : 'NO CHECK-IN'; });
   ok((await roster()) === 'L1,E1,L2,E3,L3,E2', '116 finals check-in roster: ' + await roster());
   await page.evaluate(() => { const b = [...document.getElementById('tdp-embed').shadowRoot.querySelectorAll('[data-act=gf]')].find(x => /Early/.test(x.textContent)); b.click(); });
   await page.waitForTimeout(200);
   ok((await roster()) === 'E1,E3,E2', '120 group filter Early: ' + await roster());
+  // 133: group next to each seed; 134: Not playing -> next Early backup; 132: Early backups tied -> Break tie
+  const labs = await page.evaluate(() => [...document.getElementById('tdp-embed').shadowRoot.querySelectorAll('tr')].map(t => (t.children[1] || {}).textContent || '').filter(x => /^[SB]\d/.test(x)).slice(0, 2).join(','));
+  ok(labs === 'S2 · Early,S4 · Early', '133 group by the seed (Early filter on): ' + labs);
+  await page.evaluate(async () => { const r = document.getElementById('tdp-embed').shadowRoot; [...r.querySelectorAll('[data-act=out]')].find(b => b.closest('tr').textContent.includes('E1')).click(); await new Promise(x => setTimeout(x, 400)); });
+  const st134 = await page.evaluate(() => { const r = document.getElementById('tdp-embed').shadowRoot; const rows = [...r.querySelectorAll('tr')].map(t => t.textContent.replace(/\s+/g, ' ')); return { out: rows.some(x => /E1.*Not playing.*Undo/.test(x)), next: rows.filter(x => /Next for Early/.test(x)).map(x => x.match(/E\d/)[0]), tie: !!r.querySelector('[data-act=tie]') }; });
+  ok(st134.out && st134.next.join() === 'E4', '134 Not playing -> next for Early: ' + JSON.stringify(st134));
+  ok(st134.tie, '132 E4 / E5 tied on 66 -> Break tie');
+  await page.evaluate(async () => { const r = document.getElementById('tdp-embed').shadowRoot; r.querySelector('[data-act=undo]').click(); await new Promise(x => setTimeout(x, 400)); });
+  ok(await page.evaluate(() => !document.getElementById('tdp-embed').shadowRoot.textContent.includes('Undo') && !document.getElementById('tdp-embed').shadowRoot.querySelector('[data-act=tie]')), '134 Undo puts them back');
   // check in three, Confirm: seeds in the combined order
   await page.evaluate(() => { window.__jobs = []; TDP.jobs.start = async (t, s) => { window.__jobs.push({ t, s }); }; const r = document.getElementById('tdp-embed').shadowRoot; [...r.querySelectorAll('[data-act=gf]')][0].click(); });
   await page.waitForTimeout(200);
