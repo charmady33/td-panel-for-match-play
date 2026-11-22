@@ -99,6 +99,11 @@ var TDP = window.TDP || (window.TDP = {});
     if (microDraws < 3) { if (!microQ) { microQ = true; microDraws++; Promise.resolve().then(() => { microQ = false; if (drawTimer) { clearTimeout(drawTimer); } draw(); }); } if (!frameReset) { frameReset = true; requestAnimationFrame(() => { microDraws = 0; frameReset = false; }); setTimeout(() => { microDraws = 0; frameReset = false; }, 100); } return; }
     if (!drawTimer) drawTimer = setTimeout(draw, 60);
   }).observe(document.documentElement, { childList: true, subtree: true });
+  // item 115: Match Play's light / dark switch - everything we add redraws in the new colours at once
+  let wasDark = T.isDark();
+  const themeWatch = new MutationObserver(() => { const d = T.isDark(); if (d === wasDark) return; wasDark = d; if (T.panel.render) T.panel.render(); T.inpage.render(); });
+  themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  if (document.body) themeWatch.observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
   // Matchplay's real-time events: refresh as soon as something changes in a tournament of this event
   let liveT = null;

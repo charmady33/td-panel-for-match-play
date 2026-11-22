@@ -110,7 +110,7 @@ TDP.arenatab = (() => {
 .dlg{background:var(--card);border-radius:8px;box-shadow:0 20px 40px rgba(0,0,0,.25);width:560px;max-width:100%;font-family:ui-sans-serif,system-ui,sans-serif;font-size:14px;color:var(--text)}
 .dh{padding:16px 20px 8px;font-size:18px;font-weight:500}.db{padding:4px 20px 16px}.df{background:var(--head);padding:12px 20px;display:flex;justify-content:flex-end;gap:8px;border-radius:0 0 8px 8px}
 ul{margin:6px 0 12px 18px;padding:0}li{margin:3px 0}</style>
-      <div class="wrap${document.documentElement.classList.contains('dark') ? ' dark' : ''}"><div class="ov" data-act="bg"><div class="dlg">
+      <div class="wrap${TDP.isDark() ? ' dark' : ''}"><div class="ov" data-act="bg"><div class="dlg">
       <div class="dh">Game times</div><div class="db">
         <div class="lab">Where the times come from</div><ul>${rows.join('')}</ul>
         <div class="lab">Search past events (any organizer)</div>

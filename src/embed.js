@@ -5,11 +5,11 @@ var TDP = window.TDP || (window.TDP = {});
 
 TDP.embed = (() => {
   const T = TDP, F = () => T.finals;
-  let host = null, root = null, pending = new Map(), pendFor = null;   // pending: playerId -> { div, on } - ticks waiting for Confirm
+  let host = null, root = null, pending = new Map();   // pending: playerId -> { div, on } - ticks waiting for Confirm
   // waiting ticks are saved per finals (this browser), so they survive other tabs, reloads and closing the page
   function loadPending(tid) {
-    if (pendFor === tid) return;
-    pendFor = tid; pending = new Map(Object.entries((T.tstate[tid] || {}).ckPending || {}).map(([k, v]) => [Number(k), v]));
+    // always from the saved copy: the Standings tab check-in (item 117) ticks the same list
+    pending = new Map(Object.entries((T.tstate[tid] || {}).ckPending || {}).map(([k, v]) => [Number(k), v]));
   }
   const savePending = tid => { const o = Object.fromEntries(pending); T.tstate[tid] = { ...(T.tstate[tid] || {}), ckPending: o }; return T.saveT(tid, { ckPending: o }); };
 
@@ -21,7 +21,7 @@ TDP.embed = (() => {
 .embed td,.embed th{padding:8px 12px}
 .embed .card{margin-bottom:16px}
 .ck{width:18px;height:18px}
-tr.pend td{background:#fffbeb}
+tr.pend td{background:#fffbeb}.dark tr.pend td{background:#3b2a06}
 tr.back td{background:var(--head)}
 tr.capped td{opacity:.55}
 .cbar{position:sticky;top:0;z-index:3;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#eef2ff;border:1px solid var(--prib);border-radius:8px;padding:8px 12px;margin:0 0 12px;box-shadow:0 2px 6px rgba(0,0,0,.08)}
@@ -67,12 +67,13 @@ tr.capped td{opacity:.55}
   }
 
   const more = new Set();   // divisions showing all their backups
+  let gf = 0;   // split qualifying: show one group only (item 120); 0 = all
   let reloadedFor = 0;
   const put = (w, h) => { const e = w.querySelector('.embed'); if (e.dataset.h !== h) { e.dataset.h = h; e.innerHTML = h; } };
   function render() {
     if (!ensure()) return;
     const D = T.data.D, w = root.querySelector('.wrap');
-    w.classList.toggle('dark', document.documentElement.classList.contains('dark'));
+    w.classList.toggle('dark', TDP.isDark());
     if (!ready()) {
       put(w, D.error && !D.loading ? `<div class="card"><div class="cb gap"><b>Finals check-in</b><span class="small flex1">Couldn't load players: ${T.esc(D.error)}</span><button class="link" data-act="retry">Retry</button></div></div>`
         : `<div class="card"><div class="cb gap"><span class="spin"></span><b>Finals check-in</b><span class="small">Loading players${D.qual ? ` from ${T.esc(D.qual.name)}` : ''}…</span></div></div>`);
@@ -107,6 +108,8 @@ tr.capped td{opacity:.55}
       h += `<div class="cbar"><span class="flex1"><b>${pending.size} change${pending.size === 1 ? '' : 's'}:</b> ${ins.length ? `check in ${ins.map(T.esc).join(', ')}` : ''}${ins.length && outs.length ? ' · ' : ''}${outs.length ? `take out ${outs.map(T.esc).join(', ')}` : ''}</span>
         <button class="btn sm sec" data-act="clear">Clear</button><button class="btn sm" data-act="now" ${busy ? 'disabled title="Waiting for the update that\'s running"' : ''}>Confirm</button></div>`;
     }
+    if (D.split && T.split) h += `<div class="gap mb" style="flex-wrap:wrap">${[0, ...D.split.groups].map(g => `<button class="btn sm ${gf === g ? '' : 'sec'}" data-act="gf" data-g="${g}">${g ? T.esc(T.split.nameOf(D.split, g, null)) : 'All groups'}</button>`).join('')}</div>`;
+    const vis = r => !gf || r.splitGroup === gf;
     for (const x of divs) {
       const f = x.finals, started = f && f.t && f.t.status !== 'planned';
       const fp = x.inFinals, cap = (f && f.t && f.t.bracketSize) || x.size;   // the finals' own bracket size, else the cut line
@@ -137,9 +140,9 @@ tr.capped td{opacity:.55}
           : inN > cap ? `<div class="cb" style="padding-bottom:0"><div class="callout warn">${inN} of ${cap} active: take one out.</div></div>`
           : full ? `<div class="cb" style="padding-bottom:0"><div class="callout ok">${x.letter} Finals is full (${inN} of ${cap}). Untick a player to check someone else in.</div></div>` : ''}
         <table><tr><th style="width:36px">In</th><th style="width:60px">Seed</th><th>Name</th><th>Status</th></tr>
-        ${x.picks.map((r, i) => row(r, 'S' + (i + 1), false)).join('')}
+        ${x.picks.map((r, i) => vis(r) ? row(r, 'S' + (i + 1), false) : '').join('')}
         ${extras.map(p => { const r = T.finals.order(D).find(q => q.playerId === p.playerId); return r ? row(r, 'Added', true) : ''; }).join('')}
-        ${x.backups.length ? `<tr><th colspan="4">Backups</th></tr>${bks.map((r, i) => row(r, 'B' + (i + 1), true)).join('')}` : ''}
+        ${x.backups.length ? `<tr><th colspan="4">Backups</th></tr>${bks.map((r, i) => vis(r) ? row(r, 'B' + (i + 1), true) : '').join('')}` : ''}
         </table>
         ${x.backups.length > 3 ? `<div style="padding:6px 12px"><button class="link" data-act="more" data-div="${x.i}">${showAll ? 'Show less' : `Show more (${x.backups.length - 3})`}</button></div>` : ''}
         ${seedNote}</div>`;
@@ -168,14 +171,24 @@ tr.capped td{opacity:.55}
     if (a.dataset.act === 'now') apply();
     if (a.dataset.act === 'clear') { pending.clear(); savePending(T.data.D.tid); render(); }
     if (a.dataset.act === 'retry') { T.api.clear(); T.data.refresh(true); }
+    if (a.dataset.act === 'gf') { gf = +a.dataset.g; render(); return; }
     if (a.dataset.act === 'more') { const i = +a.dataset.div; if (more.has(i)) more.delete(i); else more.add(i); render(); }
   }
 
   // build one job: per finals tournament add / activate / deactivate, fix seeds, then come back here
   async function apply() {
     if (!pending.size) return;
-    const D = T.data.D, divs = F().plan(D), steps = [];
+    const D = T.data.D;
     const changes = [...pending.entries()]; pending.clear(); await savePending(D.tid);
+    const steps = await buildSteps(D, changes);
+    if (!steps.length) { render(); return; }
+    steps.push({ tid: D.tid, page: 'players', op: 'noop', label: 'Back to this Players tab' });
+    try { await T.jobs.start('Finals check-in', steps); } catch (e) { T.panel.say(e.message, 'err'); pending = new Map(changes); await savePending(D.tid); }
+    render();
+  }
+  // changes: [[playerId, { div, on }]] -> per finals: add / activate / deactivate, then seeds
+  async function buildSteps(D, changes) {
+    const divs = F().plan(D), steps = [];
     for (const x of divs) {
       if (!x.finals) continue;
       const mine = changes.filter(([, c]) => c.div === x.i);
@@ -195,17 +208,76 @@ tr.capped td{opacity:.55}
       if (deact.length) steps.push({ tid, page: 'players', op: 'deactivate', args: { ids: deact }, label: `${x.letter}: deactivating ${deact.length}` });
       // seeds: qualifying order for the planned players, then everyone else (backups) after them
       const inAfter = new Set([...Object.keys(x.inFinals).map(Number), ...add]);
-      const names = x.picks.filter(r => inAfter.has(r.playerId)).map(r => r.p.name)
+      let names = x.picks.filter(r => inAfter.has(r.playerId)).map(r => r.p.name)
         .concat(T.finals.order(D).filter(r => inAfter.has(r.playerId) && !x.picks.some(q => q.playerId === r.playerId)).map(r => r.p.name));
+      if (D.split && T.split) { const sn = await T.split.seedNames(D, inAfter); if (sn && sn.length) names = sn; }   // split qualifying: the combined, alternating order (item 116)
       // only when this finals uses manual seeding (otherwise Matchplay has no "Update seeds")
       if (add.length && names.length > 1 && x.finals.t && x.finals.t.seeding === 'manual') steps.push({ tid, page: 'players', op: 'seeds', args: { names }, label: `${x.letter}: seeds in qualifying order` });
     }
-    if (!steps.length) { render(); return; }
-    steps.push({ tid: D.tid, page: 'players', op: 'noop', label: 'Back to this Players tab' });
-    try { await T.jobs.start('Finals check-in', steps); } catch (e) { T.panel.say(e.message, 'err'); pending = new Map(changes); await savePending(D.tid); }
-    render();
+    return steps;
   }
   const nameOf = (D, id) => ((T.data.playerMap(D.qual)[id]) || {}).name || id;
 
-  return { render };
+  // ---------- item 117: check-in boxes on the qualifying Standings tab (same ticks as the finals' Players tab) ----------
+  let doneOk = { tid: null, v: false, at: 0 };
+  const pendOf = fid => (T.tstate[fid] || {}).ckPending || {};
+  function standings(D) {
+    if (T.isFrame) return;
+    const page = T.routePage(), table = page === 'standings' ? document.querySelector('main table') : null;
+    const on = table && D && D.t && D.isTD && D.qual && D.tid === D.qual.tournamentId && (D.finals || []).length && D.standings.length;
+    if (!on) { T.inpage.block('tdp-ck-bar', null); document.querySelectorAll('[data-tdp=ck]').forEach(e => e.remove()); return; }
+    // completed? (split qualifying: every group)
+    if (D.split && T.split) { if (doneOk.tid !== D.tid || Date.now() - doneOk.at > 20e3) { doneOk = { tid: D.tid, v: doneOk.tid === D.tid && doneOk.v, at: Date.now() }; T.split.allDone(D).then(v => { if (doneOk.v !== v) { doneOk.v = v; standings(T.data.D); } }).catch(() => {}); } }
+    const ready = D.split ? doneOk.v && String(D.t.status) === 'completed' : String(D.qual.status) === 'completed';
+    let card = table; while (card.parentElement && card.parentElement.tagName !== 'MAIN' && !/rounded|shadow/.test(card.className || '')) card = card.parentElement;
+    if (!ready) { T.inpage.block('tdp-ck-bar', card, 'before', `<div class="callout" style="margin:0 0 12px">Finals check-in opens here once ${D.split ? 'every qualifying group is' : 'the qualifying is'} completed.</div>`); document.querySelectorAll('[data-tdp=ck]').forEach(e => e.remove()); return; }
+    for (const f of D.finals) if (!T.tstate[f.tid]) { T.tstate[f.tid] = {}; T.loadT(f.tid).then(() => standings(T.data.D)); }   // (ticks made on the finals' tab)
+    const divs = F().plan(D), where = {};
+    for (const x of divs) if (x.finals) for (const r of [...x.picks, ...x.backups]) if (!where[r.playerId]) where[r.playerId] = x;
+    const job = T.jobs.get(), busy = !!(job && !job.done && !job.error);
+    let ins = [], outs = [];
+    for (const x of divs) if (x.finals) for (const [id, c] of Object.entries(pendOf(x.finals.tid))) (c.on ? ins : outs).push(nameOf(D, +id));
+    for (const tr of table.querySelectorAll('tbody tr')) {
+      const a = tr.querySelector('a[href*="/players/"]'), pid = a && +((a.getAttribute('href').match(/\/players\/(\d+)/) || [])[1]), x = pid && where[pid];
+      let box = tr.querySelector('[data-tdp=ck]');
+      if (!x) { if (box) box.remove(); continue; }
+      const f = x.finals, started = f.t && f.t.status !== 'planned', pend = pendOf(f.tid)[pid], p = x.inFinals[pid];
+      const want = pend ? pend.on : !!(p && (p.tournamentPlayer || {}).status === 'active');
+      if (!box) { box = document.createElement('input'); box.type = 'checkbox'; box.dataset.tdp = 'ck'; box.style.cssText = 'width:16px;height:16px;margin-right:8px;vertical-align:middle;accent-color:#4f46e5;cursor:pointer'; a.before(box); }
+      box.dataset.p = pid; box.dataset.div = x.i; box.dataset.f = f.tid;
+      if (box.checked !== want) box.checked = want;
+      box.disabled = !!(started || busy);
+      box.title = started ? `${x.letter} Finals has started` : `${x.letter} Finals check-in${pend ? (pend.on ? ' - will check in' : ' - will take out') : ''}`;
+      box.style.outline = pend ? '2px solid #f59e0b' : '';
+    }
+    const n = ins.length + outs.length;
+    T.inpage.block('tdp-ck-bar', card, 'before', `<div class="card" style="margin:0 0 12px"><div class="cb gap" style="flex-wrap:wrap;align-items:center"><span class="h">Finals check-in</span>
+      <span class="small flex1">${n ? `<b>${n} change${n === 1 ? '' : 's'}:</b> ${ins.length ? `check in ${ins.map(T.esc).join(', ')}` : ''}${ins.length && outs.length ? ' · ' : ''}${outs.length ? `take out ${outs.map(T.esc).join(', ')}` : ''}` : 'Tick the players who check in (box by their name), then Confirm. Same list as the finals\' Players tab.'}</span>
+      ${n ? `<button class="btn sm sec" data-ck="clear">Clear</button><button class="btn sm" data-ck="now" ${busy ? 'disabled' : ''}>Confirm</button>` : ''}</div></div>`, onStandBar);
+  }
+  if (!T.isFrame) document.addEventListener('change', async e => {
+    const b = e.target; if (!b || !b.dataset || b.dataset.tdp !== 'ck') return;
+    const D = T.data.D, fid = +b.dataset.f, pid = +b.dataset.p, div = +b.dataset.div;
+    const x = F().plan(D).find(o => o.i === div), p = x && x.inFinals[pid], act = !!(p && (p.tournamentPlayer || {}).status === 'active');
+    const all = { ...pendOf(fid) };
+    if (act === b.checked) delete all[pid]; else all[pid] = { div, on: b.checked };
+    await T.saveT(fid, { ckPending: all });
+    standings(T.data.D);
+  }, true);
+  async function onStandBar(e) {
+    const a = e.target.closest && e.target.closest('[data-ck]'); if (!a || e.type !== 'click') return;
+    const D = T.data.D, fids = [...new Set((D.finals || []).map(f => f.tid))];
+    if (a.dataset.ck === 'clear') { for (const fid of fids) await T.saveT(fid, { ckPending: {} }); return standings(T.data.D); }
+    const changes = []; for (const fid of fids) for (const [id, c] of Object.entries(pendOf(fid))) changes.push([+id, c]);
+    if (!changes.length) return;
+    for (const fid of fids) await T.saveT(fid, { ckPending: {} });
+    const steps = await buildSteps(D, changes);
+    if (!steps.length) return standings(T.data.D);
+    steps.push({ tid: D.tid, page: 'standings', op: 'noop', label: 'Back to the Standings tab' });
+    try { await T.jobs.start('Finals check-in', steps); }
+    catch (err) { T.panel.say(err.message, 'err'); const by = {}; for (const [id, c] of changes) { const f = F().plan(D).find(o => o.i === c.div); if (f && f.finals) (by[f.finals.tid] = by[f.finals.tid] || {})[id] = c; } for (const [fid, m] of Object.entries(by)) await T.saveT(+fid, { ckPending: m }); }
+    standings(T.data.D);
+  }
+
+  return { render, standings };
 })();

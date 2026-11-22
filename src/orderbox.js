@@ -37,7 +37,7 @@ TDP.orderbox = (() => {
   }
 
   // ---------- one box ----------
-  const dark = () => document.documentElement.classList.contains('dark');
+  const dark = () => TDP.isDark();
   const css = () => dark()
     ? 'width:36px;height:28px;box-sizing:border-box;text-align:center;border:1px solid #6366f1;border-radius:6px;font:600 13px ui-sans-serif,system-ui,sans-serif;color:#fff;background:#4b5563;padding:0;margin:0'
     : 'width:36px;height:28px;box-sizing:border-box;text-align:center;border:1px solid #a5b4fc;border-radius:6px;font:600 13px ui-sans-serif,system-ui,sans-serif;color:#111827;background:#fff;padding:0;margin:0';

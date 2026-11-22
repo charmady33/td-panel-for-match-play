@@ -1,7 +1,7 @@
 // TD Panel for Match Play - shared helpers. Every file adds to the one global namespace TDP.
 /* global chrome */
 var TDP = window.TDP || (window.TDP = {});
-TDP.VERSION = '0.29.1';
+TDP.VERSION = '0.30.0';
 // a completed tournament: nothing is changed in it by itself (labels, players, games, banks, arenas)
 TDP.isDone = t => !!t && String(t.status) === 'completed';
 
@@ -106,6 +106,8 @@ TDP.waitFor = async (fn, timeout = 8000, step = 50) => {
   }
 };
 // newest open Matchplay dialog (modals are role=dialog)
+// Match Play's dark mode: its "dark" class is on <body> (some pages: <html>) - item 115
+TDP.isDark = () => !!((document.documentElement && document.documentElement.classList.contains('dark')) || (document.body && document.body.classList.contains('dark')));
 TDP.dialog = () => { const d = [...document.querySelectorAll('[role=dialog]')].filter(TDP.visible); return d[d.length - 1] || null; };
 TDP.findBtn = (root, match) => {
   const re = match instanceof RegExp ? match : new RegExp('^\\s*' + match.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*$', 'i');

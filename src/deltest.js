@@ -105,7 +105,7 @@ label.row:first-child{border-top:0}`;
         <div>${cur.rows.map(r => `<label class="row"><input type="checkbox" data-id="${r.id}" ${cur.keep.has(r.id) ? '' : 'checked'}><span class="flex1"><b>${T.esc(r.name)}</b><div class="small">${r.date ? new Date(r.date).toLocaleDateString() : ''} · #${r.id}${r.isQual ? ' · qualifying (deleted after its finals)' : ''}</div></span>${badge(r.status)}</label>`).join('')}</div>
         <div class="mt"><div class="lab mb">Type <b>DELETE</b> to confirm</div><input type="text" data-f="typed" value="${T.esc(cur.typed)}" placeholder="DELETE" autocomplete="off" style="width:200px"></div>`;
     const keepFocus = host.shadowRoot.activeElement && host.shadowRoot.activeElement.dataset.f === 'typed';
-    host.shadowRoot.innerHTML = `<style>${CSS()}</style><div class="wrap${document.documentElement.classList.contains('dark') ? ' dark' : ''}"><div class="ov" data-act="bg"><div class="dlg">
+    host.shadowRoot.innerHTML = `<style>${CSS()}</style><div class="wrap${TDP.isDark() ? ' dark' : ''}"><div class="ov" data-act="bg"><div class="dlg">
       <div class="dh">Delete test tournaments</div><div class="db">${body}</div>
       <div class="df"><button class="btn sec" data-act="close">Cancel</button>${cur.rows && cur.rows.length ? `<button class="btn red" data-act="go" ${ok ? '' : 'disabled'}>Delete ${n} test tournament${n === 1 ? '' : 's'}</button>` : ''}</div></div></div></div>`;
     if (keepFocus) { const i = host.shadowRoot.querySelector('[data-f=typed]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }

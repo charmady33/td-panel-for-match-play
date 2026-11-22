@@ -10,23 +10,13 @@ TDP.busy = (() => {
   let snap = null, host = null;
 
   const panelW = () => 0;   // (no sidebar any more)
-  // Matchplay's side drawers (game details…) are pinned to the right edge: keep our card clear of them
-  const drawerW = () => {
-    let w = 0;
-    for (const el of document.querySelectorAll('.fixed, [role=dialog]')) {
-      if ((el.id || '').startsWith('tdp-') || !T.visible(el)) continue;
-      const r = el.getBoundingClientRect();
-      if (r.right >= innerWidth - 2 && r.width < innerWidth * 0.7 && r.height > innerHeight * 0.5) w = Math.max(w, r.width);
-    }
-    return w;
-  };
   const stepText = j => { if (j.sub && j.sub.text) return j.sub.text; const s = j.steps[Math.min(j.i, j.steps.length - 1)]; return s ? (s.label || s.op) : ''; };
   const countText = j => j.sub && j.sub.total > 1 ? ` (${j.sub.done} of ${j.sub.total})` : j.steps.length > 1 ? ` (step ${Math.min(j.i + 1, j.steps.length)} of ${j.steps.length})` : '';
 
   // the page's background colour (body, else html, else white/dark) - the cover must be solid
   const solidBg = () => {
     for (const el of [document.body, document.documentElement]) { const c = el && getComputedStyle(el).backgroundColor; if (c && !/rgba\(\s*0,\s*0,\s*0,\s*0\)|transparent/.test(c)) return c; }
-    return document.documentElement.classList.contains('dark') ? '#111827' : '#ffffff';
+    return TDP.isDark() ? '#111827' : '#ffffff';
   };
   // ---------- snapshot of the screen, taken just before a task starts ----------
   function freeze() {
@@ -55,7 +45,7 @@ TDP.busy = (() => {
 
   function showCover(j) {
     document.getElementById('tdp-cover-early')?.remove();
-    const dark = document.documentElement.classList.contains('dark');
+    const dark = TDP.isDark();
     if (!host) {
       host = document.createElement('div'); host.id = 'tdp-cover';
       const root = host.attachShadow({ mode: 'open' });
@@ -120,7 +110,7 @@ TDP.busy = (() => {
       r.addEventListener('click', onClick);
       document.documentElement.appendChild(card);
     }
-    const dark = document.documentElement.classList.contains('dark');
+    const dark = TDP.isDark();
     card.style.cssText = 'position:fixed;bottom:16px;left:16px;z-index:2147482001';   // bottom left (item 93)
     const pct = Math.max(4, Math.round(T.jobs.fraction(j) * 100));
     const html = `<div class="${dark ? 'dark' : ''}"><div class="tdpc-card"><div class="tdpc-t"><span class="tdpc-sp"></span>Updating Matchplay…</div>

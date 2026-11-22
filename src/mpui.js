@@ -74,28 +74,6 @@ TDP.mp = (() => {
     await T.waitFor(() => !bulkBtn(action), 4000, 50); await T.sleep(200);   // the bar goes once Matchplay has done it
     await clearSelection();
   }
-  async function setActive(id, active) {
-    await waitPlayers();
-    const r = playerRows().find(x => x.id === Number(id)) || fail('Player not in this tournament.');
-    const b = [...r.tr.querySelectorAll('button')].find(x => T.txt(x) === (active ? 'Activate' : 'Deactivate'));
-    if (b) { b.click(); await T.waitFor(() => !b.isConnected || T.txt(b) !== (active ? 'Activate' : 'Deactivate'), 4000, 50); await T.sleep(150); }
-  }
-  // Matchplay's own IFPA Rankings table (Players tab -> "IFPA rankings"): name -> rank
-  async function readIfpaRanks() {
-    await waitPlayers();
-    T.click(await needBtn('IFPA rankings'));
-    await needDialog();
-    const d = await T.waitFor(() => { const x = T.dialog(); return x && x.querySelectorAll('tr td').length ? x : null; }, 10000) || fail('IFPA Rankings list did not load.');
-    { let n = -1, since = Date.now(); await T.waitFor(() => { const k = T.dialog().querySelectorAll('tr').length; if (k !== n) { n = k; since = Date.now(); } return Date.now() - since > 300; }, 4000, 50); }   // until the list stops growing
-    const out = {};
-    for (const tr of T.dialog().querySelectorAll('tr')) {
-      const td = [...tr.querySelectorAll('td')].map(T.txt);
-      if (td.length >= 2) { const rank = parseInt(td[td.length - 1].replace(/[^\d]/g, ''), 10); out[td[0]] = isFinite(rank) ? rank : null; }
-    }
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));   // closes Matchplay's dialog
-    await dialogClosed(3000);
-    return out;
-  }
 
   // ---------- Add players from qualifying (finals Players tab -> "Add from qualifying") ----------
   async function addFromQualifying(ids) {
@@ -396,6 +374,28 @@ TDP.mp = (() => {
     await dialogClosed();
   }
 
+  // ---------- Create new tournament (/tournaments/new): name, format, date, time, test - item 118 ----------
+  async function createTournament({ name, format, date, time, test }) {
+    const main = () => document.querySelector('main') || document;
+    const nm = await T.waitFor(() => main().querySelector('#name'), 10000) || fail('Create new tournament: the name box was not found.');
+    T.setVal(nm, name);
+    const f = main().querySelector('#format'); if (f && format) { if (![...f.options].some(o => o.value === format)) fail(`Format "${format}" is not in Match Play's list.`); T.setVal(f, format); }
+    if (date) { const d = main().querySelector('#startDate'); if (d) T.setVal(d, date); }
+    if (time) { const t = main().querySelector('#startTime'); if (t) T.setVal(t, time); }
+    const r = main().querySelector(test ? '#test-enabled' : '#test-disabled'); if (r && !r.checked) r.click();
+    await T.sleep(250);
+    T.click(await needBtn(/^Create tournament$/, main()));
+    const id = await T.waitFor(() => { const m = location.pathname.match(/^\/tournaments\/(\d+)/); return m ? +m[1] : null; }, 20000);
+    return id || fail(`"${name}" was not created (the new tournament did not open).`);
+  }
+  // Edit tournament details (/tournaments/{id}/edit): a new name, then Update tournament
+  async function renameTournament(name) {
+    const nm = await T.waitFor(() => (document.querySelector('main') || document).querySelector('#name'), 10000) || fail('Edit tournament: the name box was not found.');
+    T.setVal(nm, name); await T.sleep(200);
+    T.click(await needBtn(/^Update tournament$/, document.querySelector('main')));
+    await T.waitFor(() => !/\/edit\/?$/.test(location.pathname), 15000);
+  }
+
   // ---------- max match play: Matches tab -> Create matches (No limit, All arenas, never the Emergency valve) ----------
   // returns true when matches were made, false when Match Play says "No games created"
   async function createMatches() {
@@ -633,5 +633,5 @@ TDP.mp = (() => {
     await T.waitFor(() => { const r = row(); return r && ![...r.querySelectorAll('button, a')].some(x => T.txt(x) === want); }, 5000, 50); await T.sleep(150);
     return true;
   }
-  return { createMatches, setArenaActive, rankLabels, setCutoffs, createPlayoff, deleteTournament, setPlayerOrder, roundArenas, addTestPlayers, addTestArenas, setArenaById, setGameArena, gameCard, openAssign, groupHead, goTab, menu, playerRows, selectPlayers, setLabels, bulk, setActive, readIfpaRanks, addFromQualifying, setSeeds, closeRound, startNextRound, publishRound, createBank, setBankArenas, reorderBank, assignBank, enterResults, addArenas, resolveTie, needBtn, needDialog, dialogClosed };
+  return { createTournament, renameTournament, createMatches, setArenaActive, rankLabels, setCutoffs, createPlayoff, deleteTournament, setPlayerOrder, roundArenas, addTestPlayers, addTestArenas, setArenaById, setGameArena, gameCard, goTab, setLabels, bulk, addFromQualifying, setSeeds, closeRound, startNextRound, publishRound, createBank, setBankArenas, assignBank, enterResults, addArenas, resolveTie };
 })();

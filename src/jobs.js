@@ -20,7 +20,7 @@ TDP.jobs = (() => {
   const runsHere = () => mine() && ((job.runner === 'frame') === !!T.isFrame);
   const ORIGIN = 'https://app.matchplay.events';
   const STEP_LIMIT = 150000;
-  const stepUrl = s => `${location.origin || ORIGIN}/tournaments/${s.tid}/${s.page === 'overview' ? '' : s.page}`;
+  const stepUrl = s => s.page === 'new' ? `${location.origin || ORIGIN}/tournaments/new` : `${location.origin || ORIGIN}/tournaments/${s.tid}/${s.page === 'overview' ? '' : s.page}`;
   const canFrame = () => !T.isFrame && !T.settings.noWorkerFrame && !!T.worker;
 
   // progress inside one step (each game, bank, group…): job.sub = { done, total, text }; saved at most ~4x a second
@@ -109,13 +109,6 @@ TDP.jobs = (() => {
     async arenaStatus(a) { const ch = await T.mp.setArenaActive(a.arenaId, a.active); return `${a.name} ${a.active ? 'active' : 'deactivated'} in ${a.tname}${ch ? '' : ' (already)'}`; },
     async setCutoffs(a) { await T.mp.setCutoffs(a.lines); },
     async createPlayoff(a) { await T.mp.createPlayoff(a); return `${a.name} created`; },
-    async readRanks(a) {
-      const byName = await T.mp.readIfpaRanks(), ranks = {};
-      const t = await T.data.loadTournament(a.tid, 0);
-      for (const p of t.players || []) if (byName[p.name] !== undefined) ranks[p.playerId] = byName[p.name];
-      await T.loadT(a.tid); await T.saveT(a.tid, { ranks, ranksAt: Date.now() });
-      return `${Object.values(ranks).filter(Boolean).length} ranked players`;
-    },
     // banks: each bank is worth (games added + removed + play order); the bar moves with every one of them
     async createBanks(a) { await eachBank(a.banks, (b, tick) => T.mp.createBank(b.name, b.arenas, tick), b => b.arenas.length + 2); },
     async bankArenas(a) { await eachBank(a.banks, (b, tick) => T.mp.setBankArenas(b.name, b.arenas, tick), b => 2 * b.arenas.length + 1); },
@@ -141,6 +134,24 @@ TDP.jobs = (() => {
     },
     async playerOrder(a) { await T.mp.setPlayerOrder(a.group, a.names); return `Group ${a.group}: ${a.names.join(', ')}`; },
     async noop() { /* just brings you back to a page */ },
+    // split qualifying (item 118): another group, or the finals, made with Match Play's own Create new tournament
+    async createTournament(a) {
+      const id = await T.mp.createTournament(a);
+      const k = 'split:build:' + a.key, b = await T.store.get(k, { groups: [], finals: null, names: {} });
+      if (a.role === 'finals') b.finals = id; else b.groups.push(id);
+      b.names[id] = a.short || a.name;
+      await T.store.set(k, b);
+      if (a.role !== 'finals' && a.lines && a.lines.length) { job.steps.splice(job.i + 1, 0, { tid: id, page: 'overview', op: 'setCutoffs', args: { lines: a.lines }, label: `${a.short || a.name}: cutoff line` }); await save(); }
+      return `${a.name} created (#${id})`;
+    },
+    async renameTournament(a) { await T.mp.renameTournament(a.name); return `renamed to ${a.name}`; },
+    async splitLink(a) {
+      const k = 'split:build:' + a.key, b = await T.store.get(k, null);
+      if (!b || !b.finals || b.groups.length < 2) throw new Error('Split qualifying: a group or the finals was not created.');
+      await T.split.link(b.groups, b.finals, b.names);
+      await T.store.del(k);
+      return `${b.groups.length} groups linked to the finals`;
+    },
     async resolveTie(a) { await T.mp.resolveTie(a.from, a.names); if (a.key) await T.ties.markApplied(a.qid, a.key); },
     // TEST tournaments only: a random finishing order for every open game of the round that has its arena
     // a tiebreaker game Matchplay added (bracket finals): play it on the game the TD picked

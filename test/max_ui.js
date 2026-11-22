@@ -94,6 +94,12 @@ scenario('pairable');
   await page.evaluate(async () => { await TDP.data.refresh(true); await TDP.smart.downCheck(); await new Promise(r => setTimeout(r, 500)); });
   const dpv = await shadow('tdp-downpv', 'table');
   ok(/Player 7 vs Player 4/.test(dpv || '') && /Best/.test(dpv || ''), '110 down window: ' + dpv);
+  // 114: the box sits right under the row of cards; 115: Match Play's dark mode (class on <body>) reaches it at once
+  const place = await page.evaluate(() => { const h = document.getElementById('tdp-auto'); const prev = h && h.previousElementSibling; return prev ? !!prev.querySelector('dt') && /Remaining games/.test(prev.textContent) : false; });
+  ok(place, '114 box right under the Active / Remaining cards');
+  const dark = await page.evaluate(async () => { document.body.classList.add('dark'); await new Promise(r => setTimeout(r, 300)); const w = document.getElementById('tdp-auto').shadowRoot.querySelector('.wrap'); const chip = document.getElementById('tdp-chip'); return { box: w.classList.contains('dark'), bg: getComputedStyle(w.querySelector('.card')).backgroundColor }; });
+  ok(dark.box && dark.bg === 'rgb(31, 41, 55)', '115 dark mode follows <body class="dark">: ' + JSON.stringify(dark));
+  await page.evaluate(() => document.body.classList.remove('dark'));
   // the Create matches driver: made, then "No games created"
   const r1 = await page.evaluate(async () => { const r = await TDP.mp.createMatches(); return { r, made: window.__made }; });
   ok(r1.r === true && r1.made.limit === '0' && r1.made.cat === '0' && r1.made.valve === false, 'driver made: ' + JSON.stringify(r1));

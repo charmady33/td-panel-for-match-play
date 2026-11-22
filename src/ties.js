@@ -26,7 +26,6 @@ TDP.ties = (() => {
   }
   const name = (D, id) => ((T.data.playerMap(D.qual)[id]) || {}).name || ('#' + id);
   const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  const lc = s => String(s || '').toLowerCase();
 
   // ---------- head-to-head among the tied players (qualifying games: resultPositions = finish order of player ids) ----------
   function h2h(D, ids) {
@@ -87,7 +86,7 @@ TDP.ties = (() => {
   const sup = n => { const o = T.ord(n); return `${n}<sup>${o.slice(String(n).length)}</sup>`; };
   function resultsHtml(game, order, n, finish, nameOf, pre, placeName) {
     const f = Array.from({ length: n }, (_, i) => (finish || [])[i] ?? null);
-    return `<div class="res"><div class="rt">Results for ${T.esc(game || 'the tiebreaker')}</div>
+    return `<div class="res"><div class="rt">${game ? `Results for ${T.esc(game)}` : 'Order of the tied players (set by you)'}</div>
       <table class="rg"><tr><th></th><th></th>${f.map((_, i) => `<th>${placeName ? placeName(i) : sup(i + 1)}</th>`).join('')}</tr>
       ${order.map(id => `<tr><td><button class="rn" data-act="${pre}Name" data-p="${id}">${T.esc(nameOf(id))}</button></td><td><input class="ob" data-ob-pre="${pre}" data-p="${id}" data-n="${n}" value="${f.indexOf(id) >= 0 ? f.indexOf(id) + 1 : ''}"></td>${f.map((x, i) => `<td><button class="dot${x === id ? ' on' : ''}" data-act="${pre}Dot" data-p="${id}" data-i="${i}" title="${T.esc(nameOf(id))}: ${T.ord(i + 1)}"></button></td>`).join('')}</tr>`).join('')}</table>
       <div class="small" style="margin-top:6px">Type 1, 2, 3… in the boxes (Tab to the next), or tap names or circles.</div></div>`;
@@ -136,7 +135,7 @@ TDP.ties = (() => {
       const n = g.length, step = n <= 10 ? 0.1 : 0.01, dp = n <= 10 ? 1 : 2;
       const ids = g.map(s => s.playerId).sort((a, b) => a - b).join(',');
       const rec = Object.values(tb).find(x => x.status === 'done' && x.ids && [...x.ids].sort((a, b) => a - b).join(',') === ids);
-      const how = rec ? (rec.kind === 'seeding' || rec.method === 'h2h' ? 'Head-to-head, then IFPA rank' : `Tiebreaker on ${rec.game}${rec.method === 'ifpa' ? ' (IFPA draw + vote)' : ' (random game)'}`) : 'Resolved in Matchplay (manual order)';
+      const how = rec ? (rec.method === 'manual' ? 'Order set by TD' : rec.kind === 'seeding' || rec.method === 'h2h' ? 'Head-to-head, then IFPA rank' : `Tiebreaker on ${rec.game}${rec.method === 'ifpa' ? ' (IFPA draw + vote)' : ' (random game)'}`) : 'Resolved in Matchplay (manual order)';
       g.forEach((s, i) => map.set(s.playerId, { pts: (Number(s.points) + (n - 1 - i) * step).toFixed(dp), title: `${how} · ${T.ord(i + 1)} of ${n} tied on ${Number(s.points)}` }));
     }
     return map;
@@ -226,14 +225,16 @@ table.rg td{border:0;padding:4px 10px;text-align:center}input.ob{width:36px;heig
     const who = `<table class="mb"><tr><th>Player</th><th class="num">Points</th><th class="num">IFPA rank</th><th class="num">H2H W–L</th></tr>${hRows.map(r => `<tr><td>${T.esc(name(D, r.id))}</td><td class="num">${pts(r.id)}</td><td class="num">${r.rank || '–'}</td><td class="num">${r.w}–${r.l}</td></tr>`).join('')}
       ${outs.map(id => `<tr class="out"><td>${T.esc(name(D, id))} <span class="small">· ${T.esc(outNote(id))}</span></td><td class="num">${pts(id)}</td><td class="num">${(T.finals.ranksOf(D))[id] || '–'}</td><td class="num"></td></tr>`).join('')}</table>`;
     if (rec.status === 'done') {
-      body = `${why}<div class="callout ok">Applied to Matchplay${rec.game ? ` · tiebreaker on <b>${T.esc(rec.game)}</b>${rec.tdSet ? ' (games set by the TD)' : ''}` : rec.method === 'h2h' ? ' · head-to-head, then IFPA rank' : ''}.</div><ol>${(rec.final || []).map(id => `<li>${T.esc(name(D, id))}</li>`).join('')}</ol>`;
+      body = `${why}<div class="callout ok">Applied to Matchplay${rec.game ? ` · tiebreaker on <b>${T.esc(rec.game)}</b>${rec.tdSet ? ' (games set by the TD)' : ''}` : rec.method === 'h2h' ? ' · head-to-head, then IFPA rank' : rec.method === 'manual' ? ' · order set by TD' : ''}.</div><ol>${(rec.final || []).map(id => `<li>${T.esc(name(D, id))}</li>`).join('')}</ol>`;
       foot = `<button class="btn sec" data-act="forget">Clear record</button><button class="btn" data-act="close">Close</button>`;
     } else if (!rec.status && !cur.pickGame) {
       // How to resolve: why it matters, who's tied, and the options for this kind of tie
       const opts = bubble ? [
+        ['mHand', 'Set order by hand', 'No game: type the order (1, 2, 3…) yourself and save - e.g. a tiebreaker decided away from Match Play.'],
         ['mIfpa', 'IFPA draw + vote', 'Recommended. Draws one Old (EM), Mid (SS) and New (DMD/LCD) game; the tied players vote by secret ballot; you click the winning game, then enter the finish.'],
         ['mRandom', 'Random game', 'One random game from the qualifying, played now; you enter the finish.'],
       ] : [
+        ['mHand', 'Set order by hand', 'No game: type the order (1, 2, 3…) yourself and save - e.g. a tiebreaker decided away from Match Play.'],
         ['mH2h', 'Head-to-head, then IFPA rank', 'Recommended (IFPA way for seeding). No game: order by head-to-head win % among these players in qualifying, then IFPA rank.'],
         ['mPlay', 'Play a tiebreaker game', 'Decide it on a game instead (IFPA draw + vote, or random).'],
       ];
@@ -256,16 +257,17 @@ table.rg td{border:0;padding:4px 10px;text-align:center}input.ob{width:36px;heig
     } else if (rec.status === 'playing') {
       const order = rec.order || [], finish = rec.finish || [];
       const games = []; for (let i = 0; i < order.length; i += 4) games.push(order.slice(i, i + 4));
-      body = `${why}<div class="callout">Tiebreaker on <span class="game">${T.esc(rec.game)}</span>${rec.method === 'ifpa' ? ' (IFPA draw + vote)' : ' (random game)'}</div>
-        <div class="lab">Player order (random)</div>${games.map((g, gi) => `<div class="small">${games.length > 1 ? `Game ${gi + 1}: ` : ''}${g.map((id, i) => `P${i + 1} ${T.esc(name(D, id))}`).join(' · ')}</div>`).join('')}
-        ${games.length > 1 ? '<div class="small">More tied players than one game holds: games are played in random order and scores compared as one game.</div>' : ''}
+      const hand = rec.method === 'manual';
+      body = `${why}${hand ? '<div class="callout">Set by hand: no game played. Type each player\'s place below.</div>' : `<div class="callout">Tiebreaker on <span class="game">${T.esc(rec.game)}</span>${rec.method === 'ifpa' ? ' (IFPA draw + vote)' : ' (random game)'}</div>`}
+        ${hand ? '' : '<div class="lab">Player order (random)</div>'}${hand ? '' : games.map((g, gi) => `<div class="small">${games.length > 1 ? `Game ${gi + 1}: ` : ''}${g.map((id, i) => `P${i + 1} ${T.esc(name(D, id))}`).join(' · ')}</div>`).join('')}
+        ${games.length > 1 && !hand ? '<div class="small">More tied players than one game holds: games are played in random order and scores compared as one game.</div>' : ''}
         ${resultsHtml(rec.game, order, ids.length, finish, id => name(D, id), '')}
         ${t.spots && t.spots < ids.length ? `<div class="small">Places 1–${t.spots} ${bubble ? 'advance' : t.kind === 'bye' ? 'get the bye' : t.kind === 'pick' ? 'pick games' : 'go ahead'}.</div>` : ''}
         ${outs.length ? `<div class="small mt">Not playing: ${outs.map(id => T.esc(name(D, id))).join(', ')} (placed after the players above in Matchplay's order).</div>` : ''}
-        ${complete(finish, ids.length) ? (() => { cur.final = (cutTie ? finalOrder(D, t, finish) : finish).concat(outs); return `<div class="lab mt">Matchplay order</div><div class="small mb">${cutTie ? 'Advancers seeded by head-to-head (IFPA: the tiebreaker only decides who advances), then the rest by tiebreaker finish.' : 'In tiebreaker finishing order.'}</div><ol>${cur.final.map(id => `<li>${T.esc(name(D, id))}</li>`).join('')}</ol>`; })() : ''}`;
+        ${complete(finish, ids.length) ? (() => { cur.final = (cutTie && !hand ? finalOrder(D, t, finish) : finish).concat(outs); return `<div class="lab mt">Matchplay order</div><div class="small mb">${cutTie ? 'Advancers seeded by head-to-head (IFPA: the tiebreaker only decides who advances), then the rest by tiebreaker finish.' : 'In tiebreaker finishing order.'}</div><ol>${cur.final.map(id => `<li>${T.esc(name(D, id))}</li>`).join('')}</ol>`; })() : ''}`;
       foot = `<button class="btn sec" data-act="restart">Start over</button><button class="btn" data-act="apply" title="${complete(finish, ids.length) ? 'Save to Matchplay' : 'Not every place is filled in: closes and keeps what you entered'}">Save</button>`;
     }
-    host.shadowRoot.innerHTML = `<style>${CSS()}</style><div class="wrap${document.documentElement.classList.contains('dark') ? ' dark' : ''}"><div class="ov" data-act="bg"><div class="dlg">${head}<div class="db">${body}</div><div class="df">${foot}</div></div></div></div>`;
+    host.shadowRoot.innerHTML = `<style>${CSS()}</style><div class="wrap${TDP.isDark() ? ' dark' : ''}"><div class="ov" data-act="bg"><div class="dlg">${head}<div class="db">${body}</div><div class="df">${foot}</div></div></div></div>`;
     wireBoxes();
   }
 
@@ -280,6 +282,7 @@ table.rg td{border:0;padding:4px 10px;text-align:center}input.ob{width:36px;heig
     try {
       if (act === 'goFirst' && t.waitFor) { open(D, t.waitFor); return; }
       if (act === 'mH2h') await save(D, cur.key, { ...base, status: 'h2h', method: 'h2h' });
+      if (act === 'mHand') await save(D, cur.key, { ...base, status: 'playing', method: 'manual', game: '', order: ids, finish: [] });   // item 121
       if (act === 'mPlay') { cur.pickGame = true; return draw(); }
       if (act === 'back') { cur.pickGame = false; return draw(); }
       if (act === 'mIfpa') await save(D, cur.key, { ...base, status: 'vote', method: 'ifpa', drawn: drawIfpa(D), tdSet: false });
@@ -333,7 +336,7 @@ table.rg td{border:0;padding:4px 10px;text-align:center}input.ob{width:36px;heig
   function finalsArenas(D) { return (D.t.arenas || []).filter(a => !a.tournamentArena || a.tournamentArena.status !== 'inactive'); }
   let gcur = null;
   function openGroup(D, gt) {
-    gcur = { gt, key: gKey(gt), mp: !!(gt.tbGame && gt.tbOpen) };   // mp: Matchplay added the tiebreaker game - we only pick its arena
+    const r0 = gRec(D, gt); gcur = { gt, key: gKey(gt), mp: !!(gt.tbGame && gt.tbOpen) && !(r0 && r0.method === 'manual') };   // mp: Matchplay added the tiebreaker game - we only pick its arena
     cur = null;
     if (!host) { host = document.createElement('div'); host.id = 'tdp-tb'; host.attachShadow({ mode: 'open' }); host.shadowRoot.addEventListener('click', onClick); host.shadowRoot.addEventListener('change', onChange); document.documentElement.appendChild(host); }
     gDraw();
@@ -354,15 +357,15 @@ table.rg td{border:0;padding:4px 10px;text-align:center}input.ob{width:36px;heig
           <div class="gap mt">${gcur.drawn.length ? '<button class="btn sm sec" data-act="gSetRand">Random pick (vote tied)</button>' : ''}<button class="btn sm sec" data-act="gIfpa">Redraw</button></div>`;
         foot = `<button class="btn sec" data-act="close">Cancel</button>`;
       } else {
-        body += `<div class="lab">Pick the tiebreaker game</div><div class="pick"><button class="opt" data-act="gIfpa"><b>IFPA draw + vote</b><span>Recommended. Draws one Old (EM), Mid (SS) and New (DMD/LCD) game from this finals; the tied players vote.</span></button>
+        body += `<div class="lab">Pick the tiebreaker game</div><div class="pick"><button class="opt" data-act="gHand"><b>Set order by hand</b><span>No game: type the order yourself and save (Match Play's tiebreaker game is then not needed).</span></button><button class="opt" data-act="gIfpa"><b>IFPA draw + vote</b><span>Recommended. Draws one Old (EM), Mid (SS) and New (DMD/LCD) game from this finals; the tied players vote.</span></button>
           <button class="opt" data-act="gRandom"><b>Random game</b><span>One random game from this finals.</span></button></div>`;
         foot = `<button class="btn sec" data-act="close">Cancel</button>`;
       }
     } else if (rec.status === 'done') {
-      body += `<div class="callout ok">Tiebreaker${rec.game ? ` on <b>${T.esc(rec.game)}</b>${rec.tdSet ? ' (set by the TD)' : ''}` : ''}: ${rec.finish.map((id, i) => `${T.esc(gName(D, id))} ${place(i)}`).join(', ')}</div>`;
+      body += `<div class="callout ok">${rec.method === 'manual' ? 'Order set by TD' : 'Tiebreaker'}${rec.game ? ` on <b>${T.esc(rec.game)}</b>${rec.tdSet ? ' (set by the TD)' : ''}` : ''}: ${rec.finish.map((id, i) => `${T.esc(gName(D, id))} ${place(i)}`).join(', ')}</div>`;
       foot = `<button class="btn sec" data-act="gForget">Clear result</button><button class="btn" data-act="close">Close</button>`;
     } else if (!rec.status) {
-      body += `<div class="lab">How to resolve</div><div class="pick"><button class="opt" data-act="gIfpa"><b>IFPA draw + vote</b><span>Recommended. Draws one Old (EM), Mid (SS) and New (DMD/LCD) game from this finals; the tied players vote; you click the winning game, then enter the finish.</span></button>
+      body += `<div class="lab">How to resolve</div><div class="pick"><button class="opt" data-act="gHand"><b>Set order by hand</b><span>No game: type the order yourself and save.</span></button><button class="opt" data-act="gIfpa"><b>IFPA draw + vote</b><span>Recommended. Draws one Old (EM), Mid (SS) and New (DMD/LCD) game from this finals; the tied players vote; you click the winning game, then enter the finish.</span></button>
         <button class="opt" data-act="gRandom"><b>Random game</b><span>One random game from this finals, played now; you enter the finish.</span></button></div>`;
       foot = `<button class="btn sec" data-act="close">Cancel</button>`;
     } else if (rec.status === 'vote') {
@@ -371,17 +374,19 @@ table.rg td{border:0;padding:4px 10px;text-align:center}input.ob{width:36px;heig
       foot = `<button class="btn sec" data-act="gRestart">Start over</button><button class="btn sec" data-act="close">Close</button>`;
     } else if (rec.status === 'playing') {
       const fin = rec.finish || [];
-      body += `<div class="callout">Tiebreaker on <span class="game">${T.esc(rec.game)}</span></div><div class="small">Player order (random): ${rec.order.map((id, i) => `P${i + 1} ${T.esc(gName(D, id))}`).join(' · ')}</div>
+      body += rec.method === 'manual' ? '<div class="callout">Set by hand: no game played. Type each player\'s place below.</div>' : `<div class="callout">Tiebreaker on <span class="game">${T.esc(rec.game)}</span></div><div class="small">Player order (random): ${rec.order.map((id, i) => `P${i + 1} ${T.esc(gName(D, id))}`).join(' · ')}</div>`;
+      body += `
         ${resultsHtml(rec.game, rec.order, ids.length, fin, id => gName(D, id), 'g', i => sup(gt.place + i))}`;
       foot = `<button class="btn sec" data-act="gRestart">Start over</button><button class="btn" data-act="gDone">Save</button>`;
     }
-    host.shadowRoot.innerHTML = `<style>${CSS()}</style><div class="wrap${document.documentElement.classList.contains('dark') ? ' dark' : ''}"><div class="ov" data-act="bg"><div class="dlg"><div class="dh">${T.esc(gt.groupName || 'Group ' + gt.group)} · tie<span class="badge b-rose">${gt.kind === 'final' ? 'Final' : 'Advancing spot'}</span></div><div class="db">${body}</div><div class="df">${foot}</div></div></div></div>`;
+    host.shadowRoot.innerHTML = `<style>${CSS()}</style><div class="wrap${TDP.isDark() ? ' dark' : ''}"><div class="ov" data-act="bg"><div class="dlg"><div class="dh">${T.esc(gt.groupName || 'Group ' + gt.group)} · tie<span class="badge b-rose">${gt.kind === 'final' ? 'Final' : 'Advancing spot'}</span></div><div class="db">${body}</div><div class="df">${foot}</div></div></div></div>`;
     wireBoxes();
   }
   async function gClick(act, a) {
     const D = T.data.D, gt = gcur.gt, key = gcur.key, rec = gStore(D)[key] || {};
     const drawn = () => { const all = finalsArenas(D), byEra = { EM: [], SS: [], DMD: [] }; all.forEach(x => { const e = T.banks.eraOf(x) === 'LCD' ? 'DMD' : T.banks.eraOf(x); if (byEra[e]) byEra[e].push(x); }); const out = [], used = new Set(); for (const [label, era] of [['Old', 'EM'], ['Mid', 'SS'], ['New', 'DMD']]) { let pool = byEra[era].filter(x => !used.has(x.arenaId)); if (!pool.length) pool = all.filter(x => !used.has(x.arenaId)); if (!pool.length) continue; const x = pool[Math.floor(Math.random() * pool.length)]; used.add(x.arenaId); out.push({ label, era: T.banks.eraOf(x), name: x.name }); } return out; };
     const base = { ids: gt.ids, place: gt.place, pts: gt.pts, roundId: gt.roundId, group: gt.group };
+    if (act === 'gHand') { gcur.mp = false; await gSave(D, key, { ...base, status: 'playing', method: 'manual', game: '', order: gt.ids, finish: [] }); return gDraw(); }   // item 121
     if (gcur.mp) {
       const setArena = async name => {
         const names = (gt.tbGame.playerIds || []).map(id => gName(D, id));

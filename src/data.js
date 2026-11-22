@@ -27,6 +27,17 @@ TDP.data = (() => {
 
   // which tournament is the qualifying one, and which are its playoffs (A = linkIndex 0, B = 1...)
   async function loadFamily(maxAge) {
+    // split qualifying (item 116): the groups feed one finals that Match Play doesn't link - the extension's own set
+    const sp = T.split && T.split.of(D.tid);
+    if (sp) {
+      const g0 = sp.groups.includes(D.tid) ? D.t : await loadTournament(sp.groups[0], maxAge);
+      const ft = sp.finals === D.tid ? D.t : await loadTournament(sp.finals, maxAge);
+      D.qual = sp.groups.includes(D.tid) ? D.t : g0;
+      D.split = sp;
+      D.finals = ft ? [{ tid: sp.finals, linkIndex: 0, name: T.split.nameOf(sp, sp.finals, ft), status: ft.status, t: ft }] : [];
+      return;
+    }
+    D.split = null;
     const links = D.t.linkedTournaments || [];
     const playoffs = links.filter(l => l.linkType === 'playoff');
     if (playoffs.length || (D.t.playoffsCutoffs || []).length || !links.length) D.qual = D.t;
@@ -163,6 +174,8 @@ TDP.data = (() => {
         D.standings = sh && sh.standings ? sh.standings : arr(unwrap(await api.get(`/tournaments/${D.qual.tournamentId}/standings`, force ? 0 : 29e3)));   // force = fresh (tie just resolved)
         lastStand = now;
       }
+      // split finals: one stand-in qualifying made of every group (check-in, roster, seeds) - item 116
+      if (D.split && D.split.finals === D.tid && T.split) { try { const v = await T.split.virtual(D); if (v) { D.qual = v.qual; D.standings = v.standings; } } catch (e) { /* next refresh */ } }
       if (fullDue && !D.games.length) { D.cached = false; emit(); }   // first load: players + standings are enough to draw
       await loadGames(force, p);
       D.error = null; D.cached = false;
@@ -230,7 +243,7 @@ TDP.data = (() => {
   // the worker frame: just which tournament it's on (tasks refresh what they need themselves)
   async function useTournament(tid) {
     if (D.tid === tid) return;
-    Object.assign(D, { tid, t: null, isTD: null, qual: null, finals: [], rounds: [], games: [], standings: [], error: null });
+    Object.assign(D, { tid, t: null, isTD: null, qual: null, split: null, finals: [], rounds: [], games: [], standings: [], error: null });
     await T.loadT(tid); if (T.cats) await T.cats.load();
   }
 
@@ -266,7 +279,7 @@ TDP.data = (() => {
   async function setTournament(tid) {
     if (D.tid === tid) return;
     stop();
-    Object.assign(D, { tid, t: null, isTD: null, qual: null, finals: [], rounds: [], games: [], standings: [], error: null });
+    Object.assign(D, { tid, t: null, isTD: null, qual: null, split: null, finals: [], rounds: [], games: [], standings: [], error: null });
     doneRounds.clear(); lastFull = 0; lastStand = 0; sig = null;
     const st = await T.loadT(tid);
     if (T.cats) await T.cats.load();

@@ -276,6 +276,7 @@ ol.steps1{margin:4px 0 8px;padding-left:20px}ol.steps1 li{padding:2px 0}
 textarea{width:100%;min-height:220px;font:12px/1.5 ui-monospace,Menlo,monospace;border:1px solid #d1d5db;border-radius:6px;padding:8px;color:var(--text);background:var(--card);box-sizing:border-box}
 .chk{display:flex;gap:8px;padding:6px 8px;border-radius:6px;margin-bottom:6px;font-size:13px}
 .chk.ok{background:#ecfdf5;color:#065f46}.chk.warn{background:#fffbeb;color:#92400e}.chk.err{background:#fef2f2;color:#991b1b}
+.dark .chk.ok{background:#022c22;color:#a7f3d0}.dark .chk.warn{background:#3b2a06;color:#fde68a}.dark .chk.err{background:#4c0519;color:#fecdd3}
 table{width:100%;border-collapse:collapse}td,th{padding:5px 6px;border-top:1px solid var(--line);text-align:left;vertical-align:top}
 .big{font-size:28px;font-weight:600}
 ol.todo{padding-left:0;list-style:none}ol.todo li{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px solid var(--line)}`;
@@ -337,7 +338,7 @@ ol.todo{padding-left:0;list-style:none}ol.todo li{display:flex;gap:8px;align-ite
         <li>Pick this event (the one on the IFPA calendar)</li><li>Paste the results</li><li>Enter ${mgNow()} meaningful games if asked</li><li>Paste the notes</li><li>Submit, then open the results view to check them</li><li>Tick <b>Done</b> here</li></ol>
         <div class="small">IFPA wants results within ${WINDOW_DAYS} days of the event. <a class="link" href="${IFPA_HOWTO}" target="_blank" rel="noopener">How to submit</a> · <a class="link" href="${IFPA_REGISTER}" target="_blank" rel="noopener">No director account? Create one</a></div>`;
     }
-    host.shadowRoot.innerHTML = `<style>${CSS()}</style><div class="wrap${document.documentElement.classList.contains('dark') ? ' dark' : ''}"><div class="ov" data-act="bg"><div class="dlg">
+    host.shadowRoot.innerHTML = `<style>${CSS()}</style><div class="wrap${TDP.isDark() ? ' dark' : ''}"><div class="ov" data-act="bg"><div class="dlg">
       <div class="dh gap" style="align-items:center;flex-wrap:wrap"><span class="flex1">Submit to IFPA <span class="small">· ${T.esc(F.qual.name || '')}</span></span>${due}
         <a class="btn sm" href="${IFPA_URL}" target="_blank" rel="noopener">Submit results at IFPA ↗</a>
         <label class="gap small" style="color:var(--text)"><input type="checkbox" data-f="done" ${s.submittedAt ? 'checked' : ''}> Done</label>

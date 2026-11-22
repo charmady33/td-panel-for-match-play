@@ -101,7 +101,7 @@ TDP.finals = (() => {
   }
 
   function qualifyingTies(D, divs) {
-    const out = [], other = [], ranks = ranksOf(D), rows = order(D);
+    const other = [], ranks = ranksOf(D), rows = order(D);
     const byPos = {}; rows.forEach(r => (byPos[r.position] = byPos[r.position] || []).push(r));
     const group = pos => byPos[pos] || [];
     const real = g => g.length > 1 && !g.some(r => r.manualTiebreakerGroup != null);   // 2+ players still tied
@@ -222,7 +222,8 @@ TDP.finals = (() => {
         if (t.tbDone) t.tbOrder = ((g.resultPositions || []).some(x => x != null) ? g.resultPositions : g.playerIds).map(Number);
       } else { t.tbOpen = false; t.tbDone = false; }   // another tie's tiebreaker in the same group isn't this one's
       // fallback: a tiebreaker recorded with the extension (when Matchplay didn't add a game)
-      const rec = T.ties && T.ties.gRec(D, t); if (!g && rec && rec.status === 'done') { t.tbDone = true; t.ours = rec; }
+      // (item 121: an order set by hand wins even when Matchplay added its own tiebreaker game)
+      const rec = T.ties && T.ties.gRec(D, t); if (rec && rec.status === 'done' && (!g || rec.method === 'manual')) { t.tbOpen = false; t.tbDone = true; t.ours = rec; }
     });
     return out;
   }

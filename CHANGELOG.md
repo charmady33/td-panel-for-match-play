@@ -2,6 +2,15 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.30.0 - 2026-11-22
+- Max match play: the Auto create box has its own full-width row under the Active games / Remaining games / Avg. cards (item 114).
+- Dark mode everywhere: everything the extension adds follows Match Play's dark mode (it was never detected - Match Play marks it on the page body) and switches with it (item 115).
+- Split qualifying (items 116, 118, 120): qualifying in groups (e.g. Early / Late) feeding one finals - set up on Create new tournament (the other groups and the finals are created for you) or linked later on the finals' Overview. Seeds alternate between groups (the group with the higher 1st place first), check-in lists every group (with a group filter) and opens once all groups are done, a player in two groups is flagged, and the row above the tabs lists every group and the finals.
+- Finals check-in on the qualifying Standings tab: a box by each player, then Confirm - the same ticks as the finals' Players tab (item 117).
+- Create new tournament: the Cutoffs and finals part is laid out like Match Play's own form - for each finals Format, then Name, then Cutoff (item 119).
+- Every tiebreaker window has "Set order by hand": no game, type the order and save (item 121).
+- Code review: removed the old IFPA rankings reader (Match Play dropped that list) and other unused code.
+
 ## 0.29.1 - 2026-11-22
 - Max match play: the green "active" chip next to the title counts the matches being played (it always showed 0 - it looked for a round) (item 113).
 

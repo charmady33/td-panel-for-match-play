@@ -6,10 +6,11 @@
 var TDP = window.TDP || (window.TDP = {});
 
 TDP.panel = (() => {
-  const T = TDP, F = () => T.finals, D = () => T.data.D;
+  const T = TDP, D = () => T.data.D;
   let host = null, root = null;
   const CUTCOL = { green: ['#d1fae5', '#065f46', '#10b981'], fuchsia: ['#fae8ff', '#86198f', '#d946ef'], blue: ['#dbeafe', '#1e40af', '#3b82f6'], sky: ['#e0f2fe', '#075985', '#0ea5e9'], orange: ['#ffedd5', '#9a3412', '#f97316'], rose: ['#ffe4e6', '#9f1239', '#f43f5e'], red: ['#fee2e2', '#991b1b', '#ef4444'], yellow: ['#fef9c3', '#854d0e', '#eab308'], amber: ['#fef3c7', '#92400e', '#f59e0b'], violet: ['#ede9fe', '#5b21b6', '#8b5cf6'], purple: ['#f3e8ff', '#6b21a8', '#a855f7'], indigo: ['#e0e7ff', '#3730a3', '#6366f1'], gray: ['#f3f4f6', '#374151', '#9ca3af'], teal: ['#ccfbf1', '#115e59', '#14b8a6'], pink: ['#fce7f3', '#9d174d', '#ec4899'] };
-  const cc = c => CUTCOL[c] || CUTCOL.indigo;
+  // dark mode: the line's colour as a see-through tint with light text (item 115)
+  const cc = c => { const x = CUTCOL[c] || CUTCOL.indigo; return TDP.isDark() ? [x[2] + '33', '#f3f4f6', x[2]] : x; };
 
   const CSS = `
 :host{all:initial}
@@ -58,7 +59,12 @@ tr:last-child td{border-bottom:0}
 .callout.warn{border-color:#f59e0b;background:#fffbeb;color:#78350f}
 .callout.err{border-color:#f43f5e;background:#fff1f2;color:#881337}
 .callout.ok{border-color:#10b981;background:#ecfdf5;color:#064e3b}
-.dark .callout{filter:brightness(.9)}
+.dark .callout{background:#172554;color:#bfdbfe}.dark .callout.warn{background:#451a03;color:#fde68a}.dark .callout.err{background:#4c0519;color:#fecdd3}.dark .callout.ok{background:#022c22;color:#a7f3d0}
+.dark .b-green{background:#064e3b;color:#a7f3d0}.dark .b-indigo{background:#312e81;color:#c7d2fe}.dark .b-blue{background:#1e3a8a;color:#bfdbfe}
+.dark .b-gray{background:#374151;color:#e5e7eb}.dark .b-amber{background:#78350f;color:#fde68a}.dark .b-rose{background:#881337;color:#fecdd3}.dark .b-pink{background:#831843;color:#fbcfe8}
+.tint-amber{background:#fffbeb;color:#92400e}.dark .tint-amber{background:#3b2a06;color:#fde68a}
+.tint-blue{background:#eff6ff;color:#1e3a8a}.dark .tint-blue{background:#172554;color:#bfdbfe}
+.dark input[type=text],.dark input[type=number],.dark input[type=password],.dark select{border-color:#4b5563;background:#111827}
 .bar{height:6px;background:var(--line);border-radius:9999px;overflow:hidden}.bar>i{display:block;height:100%;background:#34d399}
 input[type=text],input[type=number],input[type=password],select{font:inherit;font-size:14px;color:var(--text);background:var(--card);border:1px solid #d1d5db;border-radius:6px;padding:6px 8px;width:100%}
 input:focus,select:focus{outline:2px solid var(--pril);outline-offset:-1px}
@@ -106,7 +112,7 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--pri);vertical-ali
     toasts.push({ text: `TD Panel ${u.version} is available.`, link: u.page, linkText: "What's new & download", until: Date.now() + 20000 }); render(); startTicker();
   }
   function unmount() { if (host) { host.remove(); host = root = null; } chip(null); tokenPrompt(false); }
-  const isDark = () => document.documentElement.classList.contains('dark') || document.body.classList.contains('dark');
+  const isDark = () => TDP.isDark();
 
   // ---------- header chip ----------
   // next to the tournament's format line under its name ("Group match play ?")
@@ -117,7 +123,7 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--pri);vertical-ali
     if (!el) { el = document.createElement('span'); el.id = 'tdp-chip'; el.dataset.tdp = 'chip'; el.attachShadow({ mode: 'open' }); }
     if (el.parentElement !== line) line.appendChild(el);
     const c = T.data.counts(), r = c.round;
-    const b = (bg, fg, t, title) => `<span title="${T.esc(title)}" style="display:inline-flex;align-items:center;border-radius:9999px;padding:1px 8px;margin-left:6px;font:500 12px ui-sans-serif,system-ui,sans-serif;background:${bg};color:${fg};white-space:nowrap">${t}</span>`;
+    const dk = T.isDark(), b = (bg, fg, t, title) => `<span title="${T.esc(title)}" style="display:inline-flex;align-items:center;border-radius:9999px;padding:1px 8px;margin-left:6px;font:500 12px ui-sans-serif,system-ui,sans-serif;background:${dk ? fg + '66' : bg};color:${dk ? '#f3f4f6' : fg};white-space:nowrap">${t}</span>`;   // (dark mode: a see-through tint, item 115)
     const html = (r ? b('#e0e7ff', '#3730a3', T.esc(r.name || 'Round'), `${c.done} of ${c.total} games done`) : '')
       + b('#d1fae5', '#065f46', `● ${c.active} active`, 'Games still being played')
       + (c.pending ? b('#fef3c7', '#92400e', `${c.pending} pending approval${c.pending === 1 ? '' : 's'}`, 'Every score entered, waiting for your approval') : '')

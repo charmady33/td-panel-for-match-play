@@ -52,16 +52,16 @@ TDP.maxmp = (() => {
   function box(D) {
     const s = st(D), S = state(D), N = belowOf(D, S), M = stopOf(D);
     const note = waitingNote(D, S, N);
-    const testRow = D.t.test === true ? `<div class="cb gap" style="border-top:1px solid var(--line);flex-wrap:wrap;align-items:center;background:#fffbeb">
+    // item 114: one full-width row - Auto create + its status on the left, the Test fill on the right
+    const test = D.t.test === true ? `<span class="gap tint-amber" style="flex-wrap:wrap;align-items:center;padding:4px 8px;border-radius:6px">
         <span class="badge b-amber">Test</span>
         <button class="btn sm sec" data-act="maxFill" ${S.active.length && !T.jobs.active() ? '' : 'disabled'}>Fill random results</button>
-        <label class="gap small">for <input type="number" min="1" max="${S.active.length || 1}" data-f="maxFillN" value="${s.maxFillN || ''}" placeholder="all" style="width:64px"> active game(s)</label>
-        <span class="small flex1">${S.active.length} active. Empty = all of them. Test tournaments only.</span></div>` : '';
-    return `<div class="card" style="margin:12px 0"><div class="cb gap" style="flex-wrap:wrap;align-items:center">
+        <label class="gap small" style="align-items:center">for <input type="number" min="1" max="${S.active.length || 1}" data-f="maxFillN" value="${s.maxFillN || ''}" placeholder="all" style="width:64px"> of ${S.active.length} active</label></span>` : '';
+    return `<div class="card" style="margin:16px 0 8px"><div class="cb gap" style="flex-wrap:wrap;align-items:center">
       <label class="gap"><input type="checkbox" data-act="maxAuto" ${s.maxAuto ? 'checked' : ''}> <span class="lab">Auto create matches</span></label>
       <span class="small" title="When active games drop below the number under Active games, Match Play's own Create matches is clicked (No limit, All arenas - never the Emergency valve). Only when two waiting players haven't played each other yet. Stops at the number under Remaining games, so you can sort out the end yourself." style="cursor:help">ⓘ</span>
       <span class="small flex1">${s.maxAuto ? T.esc(autoState || `watching: below ${N} active, stops at ${M} remaining`) : 'Off'}</span>
-      </div>${note}${testRow}</div>`;
+      ${test}</div>${note}</div>`;
   }
   function waitingNote(D, S, N) {
     const behind = S.players.filter(o => o.left > 0);
@@ -72,7 +72,7 @@ TDP.maxmp = (() => {
       return `${T.esc(o.name)} <span style="opacity:.75">(${o.done} of ${S.n}, ${how})</span>`;
     }).join(', ');
     const more = behind.length > 12 ? ` and ${behind.length - 12} more` : '';
-    return `<div class="cb" style="border-top:1px solid var(--line);background:#eff6ff;color:#1e3a8a;font-size:13px">
+    return `<div class="cb tint-blue" style="border-top:1px solid var(--line);font-size:13px">
       <b>Waiting for ${behind.length} player${behind.length === 1 ? '' : 's'}:</b> ${list}${more}.
       <div class="small" style="margin-top:4px">${S.finished.length} player${S.finished.length === 1 ? ' has' : 's have'} played all ${S.n}${S.active.length < N ? `, so fewer than ${N} games can be active` : ''}.${stuck.length ? ` Only rematches are left for ${stuck.map(o => T.esc(o.name)).join(', ')} - use Match Play's Create matches with the Emergency valve if they should still play.` : ''}</div></div>`;
   }
@@ -93,6 +93,12 @@ TDP.maxmp = (() => {
   }
   // the boxes under Match Play's "Active games" and "Remaining games" numbers
   const statDl = label => { const dt = [...document.querySelectorAll('main dt')].find(x => T.txt(x) === label); return dt ? dt.closest('dl') : null; };
+  // item 114: the row holding the three cards (Active games, Remaining games, Avg. game duration)
+  function statsRow() {
+    const a = statDl('Active games'); if (!a) return null;
+    let e = a; while (e.parentElement && e.parentElement.tagName !== 'MAIN' && ![...e.parentElement.querySelectorAll('dt')].some(x => T.txt(x) === 'Remaining games')) e = e.parentElement;
+    return e.parentElement && e.parentElement.tagName !== 'MAIN' ? e.parentElement : null;
+  }
   function statInputs(D) {
     const S = state(D), on = !!st(D).maxAuto;
     const a = statDl('Active games'), r = statDl('Remaining games');
@@ -162,5 +168,5 @@ TDP.maxmp = (() => {
     finally { busy = false; }
   }
 
-  return { isMax, state, box, onBox, render, tick, belowOf, stopOf, setAutoState };
+  return { statsRow, isMax, state, box, onBox, render, tick, belowOf, stopOf, setAutoState };
 })();

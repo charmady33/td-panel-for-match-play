@@ -1,0 +1,94 @@
+// items 116-121: split qualifying. Two groups (#501 Early, #502 Late, top 3 each) feed finals #503.
+// Checks: alternating seeds (the group with the higher 1st place first, ties in group order), the linked row
+// "Early | Late | Finals", the finals check-in roster (both groups, group filter), seeds in the combined order on Confirm,
+// Standings tab check-in boxes + Confirm (item 117), the player-in-two-groups warning, the Create page card (119).
+const { chromium } = require('playwright');
+const fs = require('fs'), path = require('path');
+const order = JSON.parse(fs.readFileSync(path.join(__dirname, '../manifest.json'))).content_scripts.find(c => c.js.includes('src/main.js')).js;
+const bundle = order.map(f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n');
+const me = { userId: 22114, name: 'Clark McCoy' };
+const P = (id, name) => ({ playerId: id, name, ifpaId: null, tournamentPlayer: { status: 'active', seed: 0, labels: [] } });
+const early = ['E1', 'E2', 'E3', 'E4', 'E5'].map((n, i) => P(600 + i, n)), late = ['L1', 'L2', 'L3', 'L4', 'L5'].map((n, i) => P(700 + i, n));
+const cut = [{ index: 0, value: 3, cumulative: 3, text: 'FINALS CUTOFF', color: 'red' }];
+const T501 = { tournamentId: 501, name: 'Space - Early Group', status: 'completed', type: 'group_matchplay', organizerId: 22114, players: early, arenas: [], banks: [], linkedTournaments: [], playoffsCutoffs: cut };
+const T502 = { tournamentId: 502, name: 'Space - Late Group', status: 'completed', type: 'group_matchplay', organizerId: 22114, players: late, arenas: [], banks: [], linkedTournaments: [], playoffsCutoffs: cut };
+const T503 = { tournamentId: 503, name: 'Space - Finals', status: 'planned', type: 'group_bracket', organizerId: 22114, seeding: 'manual', players: [], arenas: [], banks: [], linkedTournaments: [], playoffsCutoffs: [] };
+// Early: 74, 70, 70 (E2/E3 tied - Match Play lists E3 first), 66, 60. Late: 76, 70, 68, 66, 64.
+const S = { 501: [[602, 2, 70], [600, 1, 74], [601, 2, 70], [603, 4, 66], [604, 5, 60]], 502: [[700, 1, 76], [701, 2, 70], [702, 3, 68], [703, 4, 66], [704, 5, 64]] };
+const st = id => S[id].map(([playerId, position, points]) => ({ playerId, position, points: points.toFixed(2), gamesPlayed: 12, manualTiebreakerGroup: null }));
+(async () => {
+  const browser = await chromium.launch(); const page = await browser.newPage({ viewport: { width: 1300, height: 1200 } });
+  const errors = []; page.on('pageerror', e => errors.push(e.message));
+  await page.route('https://api.matchplay.events/**', route => { const u = new URL(route.request().url()), p = u.pathname, json = d => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(d) });
+    if (p === '/api/users/profile') return json({ data: me }); let m;
+    if ((m = p.match(/^\/api\/tournaments\/(\d+)$/))) return json({ data: { 501: T501, 502: T502, 503: T503 }[m[1]] });
+    if ((m = p.match(/^\/api\/tournaments\/(\d+)\/standings$/))) return json(S[m[1]] ? st(+m[1]) : []);
+    if (p.match(/\/rounds$/)) return json({ data: [] }); if (p.match(/\/games$/)) return json({ data: [], meta: { last_page: 1 } });
+    return json({ data: [] }); });
+  let path0 = '/tournaments/503/players';
+  const HTML = () => `<!doctype html><html><head><meta charset=utf-8></head><body><main style="padding:24px 40px"><a href="/tournaments/x/edit">Edit</a><h1>t</h1><div>x</div>
+    <div><nav><a href="${path0.replace(/\/(players|standings)$/, '')}">Overview</a><a href="${path0.replace(/\/(players|standings)$/, '')}/players">Players</a></nav></div>
+    <div class="mb-2"><button>Add players</button></div>
+    <div class="rounded shadow"><table><thead><tr><th>#</th><th>Name</th><th>Points</th><th>Games</th></tr></thead><tbody>
+    ${(path0.startsWith('/tournaments/501') ? st(501) : []).sort((a, b) => a.position - b.position).map(r => `<tr><td>${r.position}</td><td><a href="/tournaments/501/players/${r.playerId}">${early.find(p => p.playerId === r.playerId).name}</a></td><td>${r.points}</td><td>12</td></tr>`).join('')}
+    </tbody></table></div></main></body></html>`;
+  await page.route('https://app.matchplay.events/**', route => route.fulfill({ status: 200, contentType: 'text/html', body: HTML() }));
+  // the set, as the Create page / "Link groups" saves it
+  const split = { groups: [501, 502], finals: 503, names: { 501: 'Early Group', 502: 'Late Group', 503: 'Finals' } };
+  await page.goto('https://app.matchplay.events' + path0);
+  await page.evaluate(s => { localStorage.setItem('tdp:settings', JSON.stringify({ token: 't' })); for (const id of [501, 502, 503]) localStorage.setItem('tdp:t:' + id, JSON.stringify({ split: s })); }, split);
+  await page.addScriptTag({ content: bundle }); await page.waitForTimeout(6000);
+  let fails = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); if (!c) fails++; };
+  // 116: combined order
+  const seeds = await page.evaluate(() => TDP.finals.plan(TDP.data.D)[0].picks.map(r => r.p.name).join(','));
+  ok(seeds === 'L1,E1,L2,E3,L3,E2', '116 seeds alternate, Late first (76 > 74), Early tie in Match Play order: ' + seeds);
+  // 120: linked row
+  const links = await page.evaluate(() => { const b = document.getElementById('tdp-links'); return b ? [...b.querySelectorAll('a')].map(a => a.textContent.trim()).join(' | ') : null; });
+  ok(links === 'Early Group | Late Group | Finals', '120 links row: ' + links);
+  // finals check-in: both groups, filter
+  const roster = () => page.evaluate(() => { const h = document.getElementById('tdp-embed'); return h ? [...h.shadowRoot.querySelectorAll('tr')].map(t => t.innerText.replace(/\s+/g, ' ').trim()).filter(x => /^S\d/.test(x)).map(x => x.split(' ')[1]).join(',') : 'NO CHECK-IN'; });
+  ok((await roster()) === 'L1,E1,L2,E3,L3,E2', '116 finals check-in roster: ' + await roster());
+  await page.evaluate(() => { const b = [...document.getElementById('tdp-embed').shadowRoot.querySelectorAll('[data-act=gf]')].find(x => /Early/.test(x.textContent)); b.click(); });
+  await page.waitForTimeout(200);
+  ok((await roster()) === 'E1,E3,E2', '120 group filter Early: ' + await roster());
+  // check in three, Confirm: seeds in the combined order
+  await page.evaluate(() => { window.__jobs = []; TDP.jobs.start = async (t, s) => { window.__jobs.push({ t, s }); }; const r = document.getElementById('tdp-embed').shadowRoot; [...r.querySelectorAll('[data-act=gf]')][0].click(); });
+  await page.waitForTimeout(200);
+  await page.evaluate(async () => { const r = document.getElementById('tdp-embed').shadowRoot; for (const k of [0, 1, 2]) { const c = r.querySelectorAll('input.ck')[k]; c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(x => setTimeout(x, 100)); } r.querySelector('[data-act=now]').click(); await new Promise(x => setTimeout(x, 1500)); });
+  const job = await page.evaluate(() => JSON.stringify((window.__jobs[0] || {}).s && window.__jobs[0].s.map(x => x.op + ':' + JSON.stringify(x.args && (x.args.names || x.args.ids)))));
+  ok(/addPlayers:\[(700|600|701),(700|600|701),(700|600|701)\]/.test(job || '') && (job || '').replace(/\\/g, '').includes('seeds:["L1","E1","L2"]'), '116 Confirm: add + seeds in combined order: ' + job);
+  // 117: Standings tab of the Early group: boxes + Confirm
+  path0 = '/tournaments/501/standings';
+  await page.goto('https://app.matchplay.events' + path0);
+  await page.evaluate(s => { localStorage.setItem('tdp:settings', JSON.stringify({ token: 't' })); for (const id of [501, 502, 503]) localStorage.setItem('tdp:t:' + id, JSON.stringify({ split: s })); }, split);
+  await page.addScriptTag({ content: bundle }); await page.waitForTimeout(6000);
+  await page.evaluate(() => { window.__jobs = []; TDP.jobs.start = async (t, s) => { window.__jobs.push({ t, s }); }; });
+  const boxes = await page.evaluate(() => document.querySelectorAll('main table [data-tdp=ck]').length);
+  ok(boxes === 5, '117 boxes on the Standings rows (3 qualifiers + 2 backups): ' + boxes);
+  await page.evaluate(async () => { const c = document.querySelector('main table [data-tdp=ck]'); c.click(); await new Promise(x => setTimeout(x, 600)); });
+  const bar = await page.evaluate(() => { const h = document.getElementById('tdp-ck-bar'); return h ? h.shadowRoot.textContent.replace(/\s+/g, ' ').replace(/.*Finals check-in/, 'Finals check-in').slice(0, 120) : null; });
+  ok(/1 change: check in E1/.test(bar || ''), '117 bar: ' + bar);
+  await page.evaluate(async () => { document.getElementById('tdp-ck-bar').shadowRoot.querySelector('[data-ck=now]').click(); await new Promise(x => setTimeout(x, 1500)); });
+  const job2 = await page.evaluate(() => JSON.stringify((window.__jobs[0] || {}).s && window.__jobs[0].s.map(x => x.tid + ':' + x.op)));
+  ok(/503:addPlayers/.test(job2 || '') && /501:noop/.test(job2 || ''), '117 Confirm from Standings: ' + job2);
+  // 116: player in two groups -> warning on a group's Players tab
+  late.push(P(600, 'E1'));
+  path0 = '/tournaments/502/players';
+  await page.goto('https://app.matchplay.events' + path0);
+  await page.evaluate(s => { localStorage.setItem('tdp:settings', JSON.stringify({ token: 't' })); for (const id of [501, 502, 503]) localStorage.setItem('tdp:t:' + id, JSON.stringify({ split: s })); }, split);
+  await page.addScriptTag({ content: bundle }); await page.waitForTimeout(6000);
+  const warn = await page.evaluate(() => { const h = document.getElementById('tdp-split-warn'); return h ? h.shadowRoot.textContent.replace(/\s+/g, ' ').replace(/^.*Split/, 'Split').slice(0, 140) : null; });
+  ok(/E1<?\/?b?>? is in Early Group and Late Group|E1 is in Early Group and Late Group/.test(warn || ''), '116 two-group warning: ' + warn);
+  // 119: the Create page card (Match Play layout: Format, Name, Cutoff rows; split option)
+  await page.route('https://app.matchplay.events/tournaments/new', route => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html><body><main><form><div><label for="name">Tournament name</label><input id="name"></div><div><select id="format"><option value="group_matchplay">Group match play</option></select></div><div><button type="button">Create tournament</button></div></form></main></body></html>' }));
+  await page.goto('https://app.matchplay.events/tournaments/new');
+  await page.evaluate(() => { localStorage.setItem('tdp:settings', JSON.stringify({ token: 't' })); localStorage.setItem('tdp:cutoffs:create', JSON.stringify({ on: true, split: { on: true, groups: ['Early Group', 'Late Group'] } })); });
+  await page.addScriptTag({ content: bundle }); await page.waitForTimeout(2500);
+  console.log('create dbg', await page.evaluate(() => [location.pathname, !!document.querySelector('main button'), typeof TDP.cutoffs.createRender, (()=>{try{TDP.cutoffs.createRender(); return 'ran'}catch(e){return e.message}})()]));
+  await page.waitForTimeout(500);
+  const card = await page.evaluate(() => { const h = document.getElementById('tdp-cut-create'); return h ? [...h.shadowRoot.querySelectorAll('.ml')].map(x => x.firstChild ? x.firstChild.textContent.trim() : '').filter(Boolean).join(' | ') : null; });
+  ok(card === 'Cutoffs and finals | Split qualifying | Finals format | Finals name | Cutoff', '119 card rows: ' + card);
+  console.log('errors', errors.filter(e => !/WebSocket/.test(e)));
+  console.log(fails ? `${fails} FAILED` : 'all passed');
+  await browser.close(); if (fails) process.exit(1);
+})();
