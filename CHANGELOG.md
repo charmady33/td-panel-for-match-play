@@ -2,6 +2,9 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.34.2 - 2026-11-23
+- Break tie for backups (tied for the next spot after a Not playing): "Tie at position 17 not found under Unresolved ties". Match Play only has ties above the cut line, so the backup order is now kept by the extension: Save no longer starts a Match Play task, the next backup in line follows the order you set, and the tie warning goes away. A tie stuck "waiting for results" can be opened and saved again.
+
 ## 0.34.1 - 2026-11-23
 - Finals check-in from a qualifying's Standings: "Couldn't find Add from qualifying" on a split finals. The check-in now looks at the finals page itself: no "Add from qualifying" there means Add players → Existing players, using the names sent with the step (the background window didn't know the finals was split).
 - Add players is also found when Match Play shows it as "Add..." (narrow window).

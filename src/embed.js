@@ -129,11 +129,11 @@ tr.capped td{opacity:.55}
       const next = new Set(), ties = [];
       for (const g of [...new Set(x.picks.map(gOf))]) {
         const open = x.picks.filter(r => gOf(r) === g && isOut(r.playerId)).length; if (!open) continue;
-        const cand = x.backups.filter(r => gOf(r) === g && !isOut(r.playerId) && !wantOf(r.playerId));
+        const cand = bOrd(D, x.backups.filter(r => gOf(r) === g && !isOut(r.playerId) && !wantOf(r.playerId)));
         cand.slice(0, open).forEach(r => next.add(r.playerId));
         // a tie at the last spot that opened: those players play it off (only within the group)
         const pts = r => Number(r.points), last = cand[open - 1];
-        if (last && cand[open] && pts(cand[open]) === pts(last)) ties.push({ g, rows: cand.filter(r => pts(r) === pts(last)) });
+        if (last && cand[open] && pts(cand[open]) === pts(last)) { const rows = cand.filter(r => pts(r) === pts(last)); if (!(bSet(D, rows.map(r => r.playerId)))) ties.push({ g, rows }); }
       }
       const row = (r, label, isBackup) => {
         const pend = pending.get(r.playerId), working = inJob.get(r.playerId), want = wantOf(r.playerId);
@@ -148,7 +148,7 @@ tr.capped td{opacity:.55}
           <td class="small">${label}${gName(gOf(r)) ? ` · ${T.esc(gName(gOf(r)))}` : ''}</td><td>${T.esc(r.p.name)}${from}</td><td>${state} ${started || working ? '' : `<button class="link" data-act="out" data-p="${r.playerId}" data-div="${x.i}">Not playing</button>`}</td></tr>`;
       };
       const extras = x.finalsPlayers.filter(p => !x.picks.some(r => r.playerId === p.playerId) && !x.backups.some(r => r.playerId === p.playerId));
-      const bks = x.backups;   // (item 132: every backup listed)
+      const bks = bOrd(D, x.backups);   // (item 132: every backup listed)
       const tieRows = ties.map(t => `<tr><td colspan="4"><div class="callout warn" style="margin:4px 0">${t.rows.map(r => T.esc(r.p.name)).join(', ')} are tied on ${Number(t.rows[0].points)} points${gName(t.g) ? ` in ${T.esc(gName(t.g))}` : ''} for the next spot. <button class="btn sm" data-act="tie" data-g="${t.g || ''}" data-ids="${t.rows.map(r => r.playerId).join(',')}">Break tie</button></div></td></tr>`).join('');
       const seedNote = f && f.t && f.t.seeding && f.t.seeding !== 'manual' ? `<div class="small" style="padding:6px 12px">Seeding is ${T.esc(f.t.seeding)} in this finals: seeds aren't set from here.</div>` : '';
       h += `<div class="card"><div class="ch" style="border-left:4px solid ${(T.panel.cutColor(x.color))[2]}"><span class="h">${x.letter} Finals · top ${cap}${x.i ? ` (${x.letter}-eligible)` : ''}</span>
@@ -247,13 +247,16 @@ tr.capped td{opacity:.55}
       // seeds: qualifying order for the planned players, then everyone else (backups) after them
       const inAfter = new Set([...Object.keys(x.inFinals).map(Number), ...add]);
       let names = x.picks.filter(r => inAfter.has(r.playerId)).map(r => r.p.name)
-        .concat(T.finals.order(D).filter(r => inAfter.has(r.playerId) && !x.picks.some(q => q.playerId === r.playerId)).map(r => r.p.name));
+        .concat(bOrd(D, T.finals.order(D).filter(r => inAfter.has(r.playerId) && !x.picks.some(q => q.playerId === r.playerId))).map(r => r.p.name));
       if (D.split && T.split) { const sn = await T.split.seedNames(D, inAfter); if (sn && sn.length) names = sn; }   // split qualifying: the combined, alternating order (item 116)
       // only when this finals uses manual seeding (otherwise Matchplay has no "Update seeds")
       if (add.length && names.length > 1 && x.finals.t && x.finals.t.seeding === 'manual') steps.push({ tid, page: 'players', op: 'seeds', args: { names }, label: `${x.letter}: seeds in qualifying order` });
     }
     return steps;
   }
+  // 0.34.2: backup ties the TD broke (order kept in the extension)
+  const bOrd = (D, rows) => T.ties && T.ties.backupOrder ? T.ties.backupOrder(D, rows) : rows;
+  const bSet = (D, ids) => !!(T.ties && T.ties.backupSettled && T.ties.backupSettled(D, ids));
   const nameOf = (D, id) => ((T.data.playerMap(D.qual)[id]) || {}).name || id;
 
   // ---------- items 117, 136: finals check-in on the qualifying Standings tab, in the "Finals standings (eligibility
@@ -277,10 +280,10 @@ tr.capped td{opacity:.55}
     for (const x of divs) {
       if (!x.finals) continue;
       const outs = outOf(x.finals.tid), open = x.picks.filter(r => outs[r.playerId]).length; if (!open) continue;
-      const cand = x.backups.filter(r => !outs[r.playerId] && !wantOf(x, r.playerId));
+      const cand = bOrd(D, x.backups.filter(r => !outs[r.playerId] && !wantOf(x, r.playerId)));
       cand.slice(0, open).forEach(r => next.add(r.playerId));
       const pts = r => Number(r.points), last = cand[open - 1];
-      if (last && cand[open] && pts(cand[open]) === pts(last)) ties.push(cand.filter(r => pts(r) === pts(last)));
+      if (last && cand[open] && pts(cand[open]) === pts(last)) { const tr = cand.filter(r => pts(r) === pts(last)); if (!(bSet(D, tr.map(r => r.playerId)))) ties.push(tr); }
     }
     const ins = [], outsL = [];
     for (const x of divs) if (x.finals) for (const [id, c] of Object.entries(pendOf(x.finals.tid))) (c.on ? ins : outsL).push(nameOf(D, +id));

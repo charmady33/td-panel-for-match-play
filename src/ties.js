@@ -140,6 +140,28 @@ TDP.ties = (() => {
     }
     return map;
   }
+  // 0.34.2: backup ties the TD broke (kept here, not in Match Play) - put those backups in that order
+  function backupRecs(D) {
+    const out = [];
+    for (const tid of new Set([qidOf(D), D.tid, ...((D.split && D.split.groups) || [])].filter(Boolean))) {
+      if (!T.tstate[tid]) { T.tstate[tid] = {}; T.loadT(tid).then(() => T.inpage && T.inpage.render && T.inpage.render()); continue; }
+      for (const r of Object.values(T.tstate[tid].tb || {})) if (r && r.kind === 'backup' && r.status === 'done' && Array.isArray(r.final)) out.push(r);
+    }
+    return out;
+  }
+  function backupOrder(D, rows) {
+    const recs = backupRecs(D); if (!recs.length) return rows;
+    const res = [...rows];
+    for (const r of recs) {
+      const fin = r.final.map(Number), idx = res.map((x, i) => fin.includes(Number(x.playerId)) ? i : -1).filter(i => i >= 0);
+      if (idx.length < 2) continue;
+      const by = {}; idx.forEach(i => (by[res[i].playerId] = res[i]));
+      const ordered = fin.map(id => by[id]).filter(Boolean);
+      idx.forEach((i, k) => (res[i] = ordered[k]));
+    }
+    return res;
+  }
+  const backupSettled = (D, ids) => backupRecs(D).some(r => ids.every(id => r.final.map(Number).includes(Number(id))));
   const pending = D => Object.entries(store(D)).filter(([, x]) => x && x.status === 'playing').map(([key, x]) => ({ key, ...x }));
 
   // ---------- the window ----------
@@ -177,7 +199,8 @@ table.rg td{border:0;padding:4px 10px;text-align:center}input.ob{width:36px;heig
     let t = list.find(x => keyOf(x) === key);
     // a tie that doesn't change the finals: breaking it is optional (head-to-head or a game, same as seeding ties)
     if (!t) { const o = (list.other || []).find(x => keyOf(x) === key); if (o) t = { ...o, kind: 'optional', spots: o.players.length, why: "Doesn't change who makes the finals or their seeds: breaking it is optional." }; }
-    const rec = store(D)[key]; if (t || rec) open(D, t || recToTie(D, rec), key);
+    const rec = store(D)[key]; if (rec && rec.kind === 'backup') t = recToTie(D, rec);   // 0.34.2: a backup tie stays a backup tie
+    if (t || rec) open(D, t || recToTie(D, rec), key);
   }
   const recToTie = (D, rec) => { const players = rec.ids.map(id => ({ playerId: id, p: { name: name(D, id) } })); return { pos: rec.pos, kind: rec.kind, spots: rec.spots, why: rec.why, sitOut: rec.sitOut || [], players, playing: players.filter(r => !(rec.sitOut || []).includes(r.playerId)) }; };
   // tied players who play the tiebreaker (the others aren't eligible for / in that division)
@@ -225,7 +248,7 @@ table.rg td{border:0;padding:4px 10px;text-align:center}input.ob{width:36px;heig
     const who = `<table class="mb"><tr><th>Player</th><th class="num">Points</th><th class="num">IFPA rank</th><th class="num">H2H W–L</th></tr>${hRows.map(r => `<tr><td>${T.esc(name(D, r.id))}</td><td class="num">${pts(r.id)}</td><td class="num">${r.rank || '–'}</td><td class="num">${r.w}–${r.l}</td></tr>`).join('')}
       ${outs.map(id => `<tr class="out"><td>${T.esc(name(D, id))} <span class="small">· ${T.esc(outNote(id))}</span></td><td class="num">${pts(id)}</td><td class="num">${(T.finals.ranksOf(D))[id] || '–'}</td><td class="num"></td></tr>`).join('')}</table>`;
     if (rec.status === 'done') {
-      body = `${why}<div class="callout ok">Applied to Matchplay${rec.game ? ` · tiebreaker on <b>${T.esc(rec.game)}</b>${rec.tdSet ? ' (games set by the TD)' : ''}` : rec.method === 'h2h' ? ' · head-to-head, then IFPA rank' : rec.method === 'manual' ? ' · order set by TD' : ''}.</div><ol>${(rec.final || []).map(id => `<li>${T.esc(name(D, id))}</li>`).join('')}</ol>`;
+      body = `${why}<div class="callout ok">${rec.kind === 'backup' ? 'Backup order saved (kept by the extension - Match Play has no tie below the cut line)' : 'Applied to Matchplay'}${rec.game ? ` · tiebreaker on <b>${T.esc(rec.game)}</b>${rec.tdSet ? ' (games set by the TD)' : ''}` : rec.method === 'h2h' ? ' · head-to-head, then IFPA rank' : rec.method === 'manual' ? ' · order set by TD' : ''}.</div><ol>${(rec.final || []).map(id => `<li>${T.esc(name(D, id))}</li>`).join('')}</ol>`;
       foot = `<button class="btn sec" data-act="forget">Clear record</button><button class="btn" data-act="close">Close</button>`;
     } else if (!rec.status && !cur.pickGame) {
       // How to resolve: why it matters, who's tied, and the options for this kind of tie
@@ -303,6 +326,12 @@ table.rg td{border:0;padding:4px 10px;text-align:center}input.ob{width:36px;heig
         if (recNow.status === 'playing' && !complete(recNow.finish, ids.length)) return close();
         const final = cur.final || all, qid = qidOf(D), names = final.map(id => name(D, id));
         const was = (store(D)[cur.key] || {}).status;
+        // 0.34.2: backups tied below the cut line aren't a tie in Match Play (not under Unresolved ties): the order is kept here only
+        if (t.kind === 'backup') {
+          await save(D, cur.key, { ...base, final, status: 'done', appliedAt: Date.now() });
+          T.panel.say(`Backup order saved: ${names.join(', ')}. (Match Play doesn't list ties below the cut line, so nothing changes there.)`, 'ok');
+          T.data.refresh(true); return close();
+        }
         await save(D, cur.key, { ...base, final, status: was === 'playing' ? 'playing' : was === 'h2h' ? 'h2h' : 'applying', kind: t.kind });
         await T.jobs.start(`Break tie at ${T.ord(t.pos)}`, [{ tid: qid, page: 'resolve-ties', op: 'resolveTie', args: { from: t.pos, names, key: cur.key, qid }, label: `Resolving positions ${t.pos}–${t.pos + all.length - 1} in Matchplay` }]);
         return close();
@@ -416,5 +445,5 @@ table.rg td{border:0;padding:4px 10px;text-align:center}input.ob{width:36px;heig
     gDraw();
   }
 
-  return { keyOf, open, openByKey, openResolved, openGroup, gRec, close, decimals, pending, markApplied, h2h };
+  return { backupOrder, backupSettled, keyOf, open, openByKey, openResolved, openGroup, gRec, close, decimals, pending, markApplied, h2h };
 })();

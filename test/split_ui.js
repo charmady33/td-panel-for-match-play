@@ -58,6 +58,27 @@ const st = id => S[id].map(([playerId, position, points]) => ({ playerId, positi
   const st134 = await page.evaluate(() => { const r = document.getElementById('tdp-embed').shadowRoot; const rows = [...r.querySelectorAll('tr')].map(t => t.textContent.replace(/\s+/g, ' ')); return { out: rows.some(x => /E1.*Not playing.*Undo/.test(x)), next: rows.filter(x => /Next for Early/.test(x)).map(x => x.match(/E\d/)[0]), tie: !!r.querySelector('[data-act=tie]') }; });
   ok(st134.out && st134.next.join() === 'E4', '134 Not playing -> next for Early: ' + JSON.stringify(st134));
   ok(st134.tie, '132 E4 / E5 tied on 66 -> Break tie');
+  // 0.34.2: breaking a backup tie is kept in the extension (Match Play doesn't list it) - no task, E5 now next
+  const bt = await page.evaluate(async () => {
+    const T = TDP, D = T.data.D, sl = ms => new Promise(x => setTimeout(x, ms)), jobs = []; const js = T.jobs.start; T.jobs.start = async (n, s) => { jobs.push(s.map(x => x.op)); };
+    const rows = T.finals.order(D).filter(r => /^E[45]$/.test(r.p.name));
+    T.ties.open(D, { kind: 'backup', pos: Math.min(...rows.map(r => r.position)), players: rows, spots: 1, why: 'x', reasons: [] });
+    await sl(200); const tr = document.querySelector('#tdp-ties, [id^=tdp-tie]') ; const sr = [...document.querySelectorAll('*')].map(e => e.shadowRoot).find(r => r && r.querySelector('[data-act=mHand]'));
+    sr.querySelector('[data-act=mHand]').click(); await sl(300);
+    // put E5 first: click names in the hand order (Name buttons), whichever the window offers
+    const sr2 = [...document.querySelectorAll('*')].map(e => e.shadowRoot).find(r => r && r.querySelector('[data-act=apply]'));
+    const e5 = rows.find(r => r.p.name === 'E5').playerId, e4 = rows.find(r => r.p.name === 'E4').playerId;
+    const fin = [...sr2.querySelectorAll('[data-act=Name]')]; if (fin.length) { fin.find(b => +b.dataset.p === e5).click(); await sl(150); }
+    let sr3 = [...document.querySelectorAll('*')].map(e => e.shadowRoot).find(r => r && r.querySelector('[data-act=apply]'));
+    const fin2 = [];   // (the last place fills itself)
+    sr3 = [...document.querySelectorAll('*')].map(e => e.shadowRoot).find(r => r && r.querySelector('[data-act=apply]'));
+    sr3.querySelector('[data-act=apply]').click(); await sl(600); T.jobs.start = js;
+    const rec = Object.values(((T.tstate[D.qual.tournamentId] || {}).tb) || {}).concat(...(D.split.groups || []).map(g => Object.values(((T.tstate[g] || {}).tb) || {}))).find(x => x && x.kind === 'backup');
+    T.inpage.render(); await sl(400);
+    const r = document.getElementById('tdp-embed').shadowRoot, trs = [...r.querySelectorAll('tr')].map(t => t.textContent.replace(/\s+/g, ' '));
+    return { jobs, status: rec && rec.status, fin: rec && rec.final,  next: trs.filter(x => /Next for Early/.test(x)).map(x => x.match(/E\d/)[0]), tie: !!r.querySelector('[data-act=tie]'), e5, e4 };
+  });
+  ok(!bt.jobs.length && bt.status === 'done' && bt.next.join() === 'E5' && !bt.tie, '0.34.2 backup tie kept here, no Match Play task, E5 next: ' + JSON.stringify(bt));
   await page.evaluate(async () => { const r = document.getElementById('tdp-embed').shadowRoot; r.querySelector('[data-act=undo]').click(); await new Promise(x => setTimeout(x, 400)); });
   ok(await page.evaluate(() => !document.getElementById('tdp-embed').shadowRoot.textContent.includes('Undo') && !document.getElementById('tdp-embed').shadowRoot.querySelector('[data-act=tie]')), '134 Undo puts them back');
   // check in three, Confirm: seeds in the combined order
