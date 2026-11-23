@@ -6,6 +6,8 @@
 //   3. every game played about equally across the qualifying (counts within 1)
 //   4. groups finish at about the same time (long games balanced; extra machines: longest sit out first)
 //   5. a group's games spread over the eras
+// On a finals (item 151, picked by the TD for a round): the same, with the finals' own earlier rounds, and the machines
+// being played right now in the other finals left out.
 // A game a player already played earlier is avoided; when it can't be, the repeat goes to the player in the group
 // who has repeated the least so far. Also: a machine that goes down is replaced in the banks that hold it (down()).
 var TDP = window.TDP || (window.TDP = {});
@@ -168,8 +170,23 @@ TDP.smart = (() => {
     const had = {}; for (const [k, ids] of Object.entries(per)) { if (ids.length < 2) continue; const p = k.split('|')[0]; (had[p] = had[p] || []).push(pairKey(ids)); }
     return { groups, arenas, played, plays, names, ago, sets: had };
   }
+  // item 151: on a finals, the machines being played right now in the other finals (A and B at once) - lowercase names
+  async function siblingArenas(D) {
+    const out = new Set(); if (!isFinals(D)) return out;
+    for (const f of (D.finals || []).filter(x => x.tid !== D.tid && x.t && !T.isDone(x.t))) {
+      try {
+        const rs = T.data.arr(T.data.unwrap(await T.api.get(`/tournaments/${f.tid}/rounds`, 8e3)));
+        const r = rs.filter(x => String(x.status) !== 'completed').sort((a, b) => (b.index ?? b.roundId) - (a.index ?? a.roundId))[0]; if (!r) continue;
+        const am = T.data.arenaMap(f.t);
+        for (const g of await T.api.all(`/tournaments/${f.tid}/games?round=${r.roundId}`, 8e3)) if (!g.bye && g.arenaId != null && !T.timing.isDone(g)) { const n = String((am[g.arenaId] || {}).name || '').toLowerCase(); if (n) out.add(n); }
+      } catch (e) { /* that finals isn't readable now */ }
+    }
+    return out;
+  }
   async function make(D, roundGames, round) {
-    const est = T.bankplan.estimates(D, T.tstate[D.tid] || {}, await T.bankplan.extras(D));
+    let est = T.bankplan.estimates(D, T.tstate[D.tid] || {}, await T.bankplan.extras(D));
+    const busy = await siblingArenas(D), left = est.filter(a => !busy.has(String(a.name || '').toLowerCase()));
+    if (busy.size && left.length) est = left;   // (every machine busy over there: use them all rather than nothing)
     const inp = input(D, round, roundGames, est);
     if (!inp.arenas.length) throw new Error('No arenas to use (all disabled or set to never).');
     return { inp, res: plan(inp, { seed: Date.now() % 1e9 }) };
@@ -196,15 +213,14 @@ TDP.smart = (() => {
       const t = T.rounds.typeOf(D), v = T.rounds.startValue(t);
       if (t && t !== 'smart' && v != null && sel.value !== v && [...sel.options].some(o => o.value === v)) T.setVal(sel, v);
     }
-    if (isFinals(D)) return;
-    if (!sel.querySelector(`option[value="${VALUE}"]`)) {
+    if (!sel.querySelector(`option[value="${VALUE}"]`)) {   // (item 151: finals too - picked by the TD only)
       const o = document.createElement('option'); o.value = VALUE; o.textContent = LABEL; o.dataset.tdp = '1';
       sel.insertBefore(o, sel.options[1] || null);
       // Matchplay never hears about our choice (it would not know it); its own choices go through as usual
       const block = e => { if (sel.value === VALUE) e.stopImmediatePropagation(); };
-      sel.addEventListener('change', e => { want.set(d, sel.value === VALUE); if (!(T.tstate[D.tid] || {}).roundType) T.saveT(D.tid, { smartArenas: sel.value === VALUE }); hint(d, sel); block(e); });   // (with a "New rounds use" default, a pick here is just for this round)
+      sel.addEventListener('change', e => { want.set(d, sel.value === VALUE); if (!(T.tstate[D.tid] || {}).roundType && !isFinals(D)) T.saveT(D.tid, { smartArenas: sel.value === VALUE }); hint(d, sel); block(e); });   // (with a "New rounds use" default, a pick here is just for this round)
       sel.addEventListener('input', block);
-      if (T.rounds.typeOf(D) === 'smart') want.set(d, true);
+      if (T.rounds.typeOf(D) === 'smart') want.set(d, true);   // (never on a finals: typeOf)
       d.addEventListener('click', onClick, true);
       clearInterval(poll); poll = setInterval(() => { const y = startDialog(); if (!y) { clearInterval(poll); return; } if (want.get(y.d) && y.sel.value !== VALUE) y.sel.value = VALUE; hint(y.d, y.sel); }, 300);
     }
@@ -217,7 +233,9 @@ TDP.smart = (() => {
     if (el) return;
     el = document.createElement('div'); el.id = 'tdp-smart-hint'; el.dataset.tdp = '1';
     el.style.cssText = 'font-size:12px;line-height:1.4;margin-top:6px;color:#4f46e5';
-    el.textContent = 'TD Panel gives every game its arena right after the round starts: no two groups on a machine at once, no game twice for a player, every game played equally, groups finishing together.';
+    el.textContent = isFinals(T.data.D)
+      ? 'TD Panel gives every game its arena right after the round starts: games the group\'s players haven\'t played yet in this finals, a different machine for each game, none being played in the other finals right now, groups finishing together.'
+      : 'TD Panel gives every game its arena right after the round starts: no two groups on a machine at once, no game twice for a player, every game played equally, groups finishing together.';
     sel.parentElement.appendChild(el);
   }
   // any Start round from this computer: the TD picked it - a round started here is never "redone"
@@ -238,7 +256,7 @@ TDP.smart = (() => {
     await T.sleep(200);
     passing = true; try { b.click(); } finally { passing = false; }
     await T.waitFor(() => !startDialog(), 15000, 100);
-    await T.saveT(tid, { smartArenas: true });
+    if (!isFinals(D)) await T.saveT(tid, { smartArenas: true });   // (a finals: just this round - auto close/start stays as it is, item 151)
     try { await T.jobs.start('Assign arenas by game time', [{ tid, page: 'matches', op: 'smartPlan', args: { tid, publish }, label: 'Working out the arenas' }]); }
     catch (err) { T.panel.say(err.message || String(err), 'err'); }
   }
@@ -488,5 +506,5 @@ TDP.smart = (() => {
     catch (err) { T.panel.say(err.message || String(err), 'err'); }
   }
 
-  return { VALUE, plan, input, make, roundToFill, fillSteps, decorate, downPlan, clashPlan, downGames, downCheck, isDown };
+  return { VALUE, plan, input, make, siblingArenas, roundToFill, fillSteps, decorate, downPlan, clashPlan, downGames, downCheck, isDown };
 })();
