@@ -107,18 +107,5 @@ TDP.timing = (() => {
     return out;
   }
 
-  // round timer: first game's start -> last game done (full pending counts as done)
-  function roundTimes(rounds, games) {
-    return rounds.map(r => {
-      const gs = games.filter(g => g.roundId === r.roundId && !g.bye);
-      const starts = gs.map(g => ts(g.startedAt)).filter(v => v != null);
-      const start = starts.length ? Math.min(...starts) : ts(r.createdAt);
-      const allDone = gs.length > 0 && gs.every(doneish);
-      const ends = gs.map(gEnd).filter(v => v != null);
-      const end = allDone && ends.length ? Math.max(...ends) : null;
-      return { roundId: r.roundId, name: r.name, status: r.status, start, end, games: gs.length, done: gs.filter(doneish).length, allDone };
-    });
-  }
-
-  return { logEnd, ts, isDone, hasScore, isTiebreak, suggestState, noteSuggestions, fullSeen, doneish, gEnd, realStart, gameLen, to4, arenaTimes, roundTimes, GAME_MIN_MS, GAME_MAX_MS };
+  return { logEnd, ts, isDone, hasScore, isTiebreak, suggestState, noteSuggestions, fullSeen, doneish, gEnd, realStart, gameLen, to4, arenaTimes, GAME_MIN_MS, GAME_MAX_MS };
 })();

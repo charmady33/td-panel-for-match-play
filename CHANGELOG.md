@@ -2,6 +2,14 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.35.0 - 2026-11-23
+- Split qualifying under Config looks like Match Play's own settings: "Split qualifying" with a clickable "No split" / "Split". It opens the window; when Match Play already ties the groups and finals together (Linked arenas, same-day names), the window opens filled in ("Found in Match Play: …") - just Save. The old badge and Use this / Not split buttons are gone (item 140).
+- Leftover code removed: the old bank planner, an unused game-time estimate, the empty bank history, an unused round-times function (item 141).
+- Finals check-in lists every eligible backup (it still stopped at 12) (item 142).
+- Faster during live play: a change in a tournament only re-reads what changed (standings, or just that tournament) instead of the whole event from Match Play's API (item 143).
+- Smoother pages on big events: the finals plan and standings order are worked out once per data change, and big page blocks are no longer read for Match Play's pop-ups (item 144).
+- Game-timing data is saved only when it changed, so other open Match Play tabs aren't woken up every refresh (item 145).
+
 ## 0.34.3 - 2026-11-23
 - Split qualifying: moving from a group to the finals no longer flashes "Qualifying" in the events row above the tabs (the saved copy drawn first didn't know about the split).
 

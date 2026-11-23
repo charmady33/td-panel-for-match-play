@@ -1,6 +1,6 @@
 // items 137-139: a split finals not linked in Match Play gets its players from Add players -> Existing players (by name);
-// the "Split qualifying" row under Config: "Looks like split qualifying" from Match Play (same-day names), Use this, the
-// Set up window (IDs, names, existing finals, Save).
+// the "Split qualifying" row under Config (item 140: like Match Play's rows - "No split" / "Split"), the window pre-filled
+// from Match Play (same-day names), Save, the window once linked (IDs, names, existing finals, Save).
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
 const order = JSON.parse(fs.readFileSync(path.join(__dirname, '../manifest.json'))).content_scripts.find(c => c.js.includes('src/main.js')).js;
@@ -22,7 +22,7 @@ const T503 = { ...base, tournamentId: 503, name: 'Space - Finals', type: 'group_
     return json({ data: [] }); });
   const HTML = `<!doctype html><html><head><meta charset=utf-8></head><body><main style="padding:24px 40px"><a href="/tournaments/501/edit">Edit</a><h1>Space - Early Group</h1><div>Group match play</div>
     <div><nav><a href="/tournaments/501">Overview</a><a href="/tournaments/501/players">Players</a></nav></div>
-    <div><dl><dt>Arena assignment</dt><dd><button>Balanced</button></dd><dt>Linked arenas</dt><dd><button>Manage tournaments</button></dd></dl></div>
+    <div class="grid gap-4"><dl class=""><dt class="text-sm font-medium text-default">Arena assignment</dt><dd class="mt-1 text-sm text-primary"><button type="button" class="link font-medium">Balanced</button></dd></dl><dl class=""><dt class="text-sm font-medium text-default">Linked arenas</dt><dd class="mt-1 text-sm text-primary"><button type="button" class="link font-medium">Manage tournaments</button></dd></dl></div>
     <div><button id="ap">Add players</button></div></main>
     <template id="tpl"><div role="dialog"><h2>Add players</h2><button>Existing players</button><ul><li><label><input type="checkbox"> E1</label></li><li><label><input type="checkbox"> L1</label></li><li><label><input type="checkbox"> X9</label></li></ul><button id="go">Add 0 players</button><button>Close</button></div></template>
     <script>document.getElementById('ap').onclick = () => { document.body.appendChild(document.getElementById('tpl').content.cloneNode(true)); const d = document.querySelector('[role=dialog]'); const go = d.querySelector('#go');
@@ -33,19 +33,23 @@ const T503 = { ...base, tournamentId: 503, name: 'Space - Finals', type: 'group_
   await page.addScriptTag({ content: bundle }); await page.waitForTimeout(6000);
   let fails = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FAIL ') + m); if (!c) fails++; };
   await page.evaluate(() => { window.__jobs = []; TDP.jobs.start = async (t, s) => { window.__jobs.push({ t, s: s.map(x => x.tid + ':' + x.op + ':' + JSON.stringify(x.args || {})) }); }; });
-  const row = () => page.evaluate(() => { const h = document.getElementById('tdp-split-set'); return h ? h.shadowRoot.textContent.replace(/\s+/g, ' ').replace(/^.*Split qualifying/, 'Split qualifying').slice(0, 160) : null; });
+  const row = () => page.evaluate(() => { const h = document.getElementById('tdp-split-set'); return h ? [h.tagName, h.previousElementSibling && h.previousElementSibling.textContent.includes('Linked arenas'), h.querySelector('dt').className, h.querySelector('button').className, h.textContent].join(' | ') : null; });
   const r1 = await row();
-  ok(/Looks like split qualifying/.test(r1 || '') && /Early Group/.test(r1) && /Late Group/.test(r1) && /Finals/.test(r1), '139 suggestion from same-day names: ' + r1);
-  await page.evaluate(async () => { document.getElementById('tdp-split-set').shadowRoot.querySelector('[data-sp=use]').click(); await new Promise(r => setTimeout(r, 1500)); });
+  ok(r1 === 'DL | true | text-sm font-medium text-default | link font-medium | Split qualifyingNo split', '140 row like Match Play\'s, after Linked arenas: ' + r1);
+  await page.waitForTimeout(1500);
+  await page.evaluate(async () => { document.querySelector('#tdp-split-set button').click(); await new Promise(r => setTimeout(r, 800)); });
+  const w0 = await page.evaluate(() => { const r = document.getElementById('tdp-split-win').shadowRoot; return [...r.querySelectorAll('[data-w=id]')].map(i => i.value).join(',') + ' | fin ' + r.querySelector('[data-w=finId]').value + ' | ' + (r.querySelector('.callout') || {}).textContent; });
+  ok(/^501,502 \| fin 503 \| Found in Match Play: Early Group · Late Group → Finals/.test(w0), '140 window pre-filled from Match Play: ' + w0);
+  await page.evaluate(async () => { document.getElementById('tdp-split-win').shadowRoot.querySelector('[data-w=save]').click(); await new Promise(r => setTimeout(r, 2500)); });
   const st = await page.evaluate(() => JSON.stringify((TDP.tstate[501] || {}).split));
-  ok(/"groups":\[501,502\]/.test(st) && /"finals":503/.test(st), '139 Use this -> linked: ' + st);
+  ok(/"groups":\[501,502\]/.test(st) && /"finals":503/.test(st), '140 Save -> linked: ' + st);
   const lj = await page.evaluate(() => JSON.stringify(window.__jobs)).then(x => x.replace(/\\/g, ''));
   ok(/501:linkArenas:\{"names":\["Space - Late Group","Space - Finals"\]\}/.test(lj), '139 Linked arenas in Match Play: ' + lj.slice(0, 200));
   await page.waitForTimeout(1500);
   const r2 = await row();
-  ok(/Early Group #501 · Late Group #502 → Finals #503/.test(r2 || '') && /Change/.test(r2), '138 Config row once linked: ' + r2);
-  // the Set up window: change the order, save -> the link follows
-  await page.evaluate(async () => { document.getElementById('tdp-split-set').shadowRoot.querySelector('[data-sp=edit]').click(); await new Promise(r => setTimeout(r, 800)); });
+  ok(/\| Split qualifyingSplit$/.test(r2 || ''), '140 row once linked: ' + r2);
+  // the window once linked: change the order, save -> the link follows
+  await page.evaluate(async () => { document.querySelector('#tdp-split-set button').click(); await new Promise(r => setTimeout(r, 800)); });
   const w = await page.evaluate(() => { const r = document.getElementById('tdp-split-win').shadowRoot; return [...r.querySelectorAll('[data-w=id]')].map(i => i.value).join(',') + ' | fin ' + r.querySelector('[data-w=finId]').value; });
   ok(w === '501,502 | fin 503', '138 window filled in: ' + w);
   await page.evaluate(async () => { const r = document.getElementById('tdp-split-win').shadowRoot; r.querySelectorAll('[data-w=down]')[0].click(); await new Promise(x => setTimeout(x, 200)); document.getElementById('tdp-split-win').shadowRoot.querySelector('[data-w=save]').click(); await new Promise(x => setTimeout(x, 2000)); window.__wmsg = document.getElementById('tdp-split-win') ? (document.getElementById('tdp-split-win').shadowRoot.querySelector('.db') || {}).innerText.slice(0, 250) : 'closed'; });

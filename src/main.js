@@ -87,10 +87,11 @@ var TDP = window.TDP || (window.TDP = {});
     T.smart.decorate();   // Start next round window: our "Any category (game time)" choice
     if (T.jobs.get()) T.busy.render();
   };
+  const big = n => { let c = 0; const w = document.createTreeWalker(n, 1); while (w.nextNode()) if (++c > 30) return true; return false; };   // (stops counting at 31)
   new MutationObserver(ms => {
     if (ms.every(m => m.target.closest && m.target.closest('[data-tdp]'))) return;   // only our own timers ticking
     for (const m of ms) for (const n of m.addedNodes) {
-      if (n.nodeType !== 1 || (n.id || '').startsWith('tdp-')) continue;
+      if (n.nodeType !== 1 || (n.id || '').startsWith('tdp-') || big(n)) continue;   // (item 144: big blocks aren't toasts - their text isn't read)
       const tx = n.textContent || ''; if (tx.length > 200) continue;   // toasts are short
       if (/(Tournament|Round) (started|completed|published)|Round created/i.test(tx)) { clearTimeout(toastTimer); toastTimer = setTimeout(() => T.data.refresh(true), 800); }
     }
@@ -106,16 +107,25 @@ var TDP = window.TDP || (window.TDP = {});
   if (document.body) themeWatch.observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
   // Matchplay's real-time events: refresh as soon as something changes in a tournament of this event
-  let liveT = null;
+  // item 143: only what changed - this tournament with Match Play's page data: that page updates itself, so just fresh
+  // standings; another tournament of the event: just that one; a split group seen from its finals, or no page data: all
+  const liveT = {};
+  const famOf = D => [D.tid, D.qual && D.qual.tournamentId, ...(D.finals || []).map(f => f.tid), ...((D.split && D.split.groups) || [])];
   T.live.on(tid => {
     const D = T.data.D; if (off() || !D.t) return;
-    const fam = [D.tid, D.qual && D.qual.tournamentId, ...(D.finals || []).map(f => f.tid)];
-    if (!fam.includes(tid)) return;
-    clearTimeout(liveT); liveT = setTimeout(() => T.data.refresh(true), 500);
+    if (!famOf(D).includes(tid)) return;
+    clearTimeout(liveT[tid]);
+    liveT[tid] = setTimeout(() => {
+      const d = T.data.D; delete liveT[tid];
+      if (!d.t || !famOf(d).includes(tid)) return;
+      if (tid === d.tid) return (T.page && T.page.get(d.tid)) ? T.data.refresh(false, { stand: true }) : T.data.refresh(true);
+      if (d.split && d.split.groups.includes(tid)) return T.data.refresh(true);   // (the stand-in qualifying is rebuilt from every group)
+      T.data.refreshOther(tid);
+    }, 500);
   });
   T.data.on(D => {
     if (off()) return;
-    if (D.t && D.isTD) T.live.watch([D.tid, D.qual && D.qual.tournamentId, ...(D.finals || []).map(f => f.tid)]);
+    if (D.t && D.isTD) T.live.watch(famOf(D));
     if (D.isTD === false && T.settings.token) { T.panel.unmount(); return; }   // not your tournament: stay out of the way
     T.panel.mount(); T.panel.render();
     T.embed.render(); T.inpage.render();

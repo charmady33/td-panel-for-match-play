@@ -103,8 +103,8 @@ TDP.bankbar = (() => {
     const fixed = mode === 'add' ? active(D).map(b => ({ name: b.name, games: namesOf(D, b.arenaIds).map(nm => estBy.get(lc(nm)) || { name: nm, sec: T.banks.ERA_DEFAULT_SEC.Unknown }) })) : [];
     // never repeat an arrangement already shown or created: shown/existing banks count as history
     const shown = (s.bankShown || []).map(x => x.banks);
-    const hist = [...ctx.history, ...shown, existing];
-    const { avoid, usage } = T.banks.historyMaps(hist);
+    // (banks are built once: earlier rounds' pairs don't count - avoid stays empty; usage only for Add banks)
+    const avoid = new Map(), usage = new Map();
     if (mode === 'add') for (const names of existing) for (const nm of names) usage.set(lc(nm), (usage.get(lc(nm)) || 0) + 3);   // prefer games not in the banks already there
     const seen = new Set(shown.map(sig).concat([sig(existing)]));
     const fixedGames = fixed.map(f => f.games);

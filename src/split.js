@@ -86,9 +86,9 @@ TDP.split = (() => {
     T.inpage.block('tdp-split-warn', ovList.length ? card : null, 'before', `<div class="callout warn" style="margin:0 0 12px">Split qualifying - one group per player: ${ovList.map(x => `<b>${T.esc(x.name)}</b> is in ${x.g.map(T.esc).join(' and ')}`).join('; ')}. Remove them from one group.</div>`);
   }
 
-  // ---------- items 138, 139: "Split qualifying" under Config on the Overview (every group and the finals) ----------
-  // linked: the groups and the finals (links); not linked: "Not split" + Set up…, or - when Match Play already ties some
-  // tournaments together (Linked arenas, a playoffs link, same-day names) - "Looks like split qualifying" + Use this
+  // ---------- items 138-140: "Split qualifying" under Config on the Overview (every group and the finals) ----------
+  // a row like Match Play's: "No split" / "Split"; the window is pre-filled when Match Play already ties some tournaments
+  // together (Linked arenas, a playoffs link, same-day names)
   const FIN = ['group_bracket', 'bracket', 'double_bracket', 'golf_bracket', 'bowling', 'ladder', 'amazingrace'];
   const FORMATS = [['group_bracket', 'Group elimination bracket'], ['bracket', 'Single elimination bracket'], ['double_bracket', 'Double elimination bracket'], ['golf_bracket', 'Pingolf elimination bracket'], ['bowling', 'Pinbowling finals'], ['ladder', 'Ladder elimination bracket'], ['amazingrace', 'Amazing Race'], ['group_matchplay', 'Group match play']];
   const short = n => String(n || '').replace(/\s*group$/i, '');
@@ -112,28 +112,27 @@ TDP.split = (() => {
     const names = {}; groups.forEach(t => { names[t.tournamentId] = suffixOf(t.name); }); names[fins[0].tournamentId] = suffixOf(fins[0].name);
     return { groups: groups.map(t => t.tournamentId), finals: fins[0].tournamentId, names, sig: [...groups.map(t => t.tournamentId), fins[0].tournamentId].join(',') };
   }
-  const link_ = (s, id) => `<a href="/tournaments/${id}" class="link">${T.esc(nameOf(s, id, null))}</a> <span class="small">#${id}</span>`;
+  // item 140: a row like Match Play's own (its dl / dt / dd / link button, so light and dark look the same) -
+  // "No split" / "Split"; a click opens the window (pre-filled with what Match Play's links suggest)
   function setting(D) {
     const main = document.querySelector('main');
-    const dl = main && [...main.querySelectorAll('dl')].find(x => [...x.querySelectorAll('dt')].some(dt => /^(Linked arenas|Arena assignment)$/.test(T.txt(dt))));
-    const on = dl && D.isTD && T.routePage() === 'overview';
-    if (!on) { T.inpage.block('tdp-split-set', null); return; }
-    const s = D.split, st = T.tstate[D.tid] || {};
-    if (!s && sug.tid !== D.tid && !sug.busy) { sug = { tid: D.tid, at: Date.now(), v: null, busy: true }; suggest(D).then(v => { sug.v = v; sug.busy = false; setting(T.data.D); }).catch(() => { sug.busy = false; }); }
-    const v = !s && sug.tid === D.tid && sug.v && st.splitNo !== sug.v.sig ? sug.v : null;
-    const val = s ? `${s.groups.map(g => link_(s, g)).join(' · ')} → ${link_(s, s.finals)} <button class="btn sm sec" data-sp="edit">Change…</button>`
-      : v ? `<span class="badge b-indigo">Looks like split qualifying</span> ${v.groups.map(g => link_(v, g)).join(' · ')} → ${link_(v, v.finals)}
-        <button class="btn sm" data-sp="use">Use this</button><button class="btn sm sec" data-sp="edit">Edit…</button><button class="btn sm sec" data-sp="no">Not split</button>`
-      : `Not split <button class="btn sm sec" data-sp="edit">Set up…</button>`;
-    T.inpage.block('tdp-split-set', dl, 'after', `<div style="display:grid;grid-template-columns:1fr 2fr;gap:16px;border-top:1px solid var(--line);padding:12px 0;font-size:14px">
-      <div style="font-weight:500;color:var(--soft)">Split qualifying</div><div class="gap" style="flex-wrap:wrap;align-items:center">${val}</div></div>`, onSet);
-  }
-  async function onSet(e) {
-    const b = e.target.closest && e.target.closest('[data-sp]'); if (!b || e.type !== 'click') return;
-    const D = T.data.D;
-    if (b.dataset.sp === 'no') { await T.saveT(D.tid, { splitNo: sug.v && sug.v.sig }); return setting(D); }
-    if (b.dataset.sp === 'use' && sug.v) return save(D, sug.v.groups, { existing: sug.v.finals }, sug.v.names);
-    if (b.dataset.sp === 'edit') return openWin(D);
+    const dts = main ? [...main.querySelectorAll('dt')].filter(d => !d.closest('[data-tdp]')) : [];
+    const dt = dts.find(d => T.txt(d) === 'Linked arenas') || dts.find(d => T.txt(d) === 'Arena assignment');
+    const anchor = dt && dt.closest('dl'), on = anchor && D.isTD && T.routePage() === 'overview';
+    let el = document.getElementById('tdp-split-set');
+    if (!on) { if (el) el.remove(); return; }
+    const s = D.split;
+    if (!s && sug.tid !== D.tid && !sug.busy) { sug = { tid: D.tid, at: Date.now(), v: null, busy: true }; suggest(D).then(v => { sug.v = v; sug.busy = false; }).catch(() => { sug.busy = false; }); }
+    if (!el || el.tagName !== 'DL') {
+      if (el) el.remove();
+      el = document.createElement('dl'); el.id = 'tdp-split-set'; el.dataset.tdp = 'split';
+      el.addEventListener('click', e => { if (e.target.closest('button')) openWin(T.data.D); });
+    }
+    const dd = anchor.querySelector('dd'), btn = dd && dd.querySelector('button');
+    const html = `<dt class="${T.esc(dt.className)}">Split qualifying</dt><dd class="${T.esc(dd ? dd.className : '')}"><button type="button" class="${T.esc(btn ? btn.className : 'link font-medium')}">${s ? 'Split' : 'No split'}</button></dd>`;
+    if (el.className !== anchor.className) el.className = anchor.className;
+    if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+    if (anchor.nextElementSibling !== el) anchor.after(el);
   }
   // the Set up / Change window
   let win = null, wst = null;
@@ -142,6 +141,7 @@ TDP.split = (() => {
     wst = s ? { rows: s.groups.map(g => ({ id: String(g), name: short(nameOf(s, g, null)), t: null })), fin: 'existing', finId: String(s.finals), format: 'group_bracket', fname: 'Finals' }
       : { rows: [{ id: String(D.tid), name: short(suffixOf(D.t.name)) || 'Group 1', t: D.t }, { id: '', name: 'Group 2', t: null }], fin: FIN.includes(D.t.type) ? 'existing' : 'create', finId: FIN.includes(D.t.type) ? String(D.tid) : '', format: 'group_bracket', fname: 'Finals' };
     if (FIN.includes(D.t.type) && !s) wst.rows = [{ id: '', name: 'Early', t: null }, { id: '', name: 'Late', t: null }];
+    if (!D.split && s) wst.note = `Found in Match Play: ${s.groups.map(g => T.esc(nameOf(s, g, null))).join(' · ')} → ${T.esc(nameOf(s, s.finals, null))}. Check it and Save.`;
     if (!win) { win = document.createElement('div'); win.id = 'tdp-split-win'; win.attachShadow({ mode: 'open' }); win.shadowRoot.addEventListener('click', onWin); win.shadowRoot.addEventListener('change', onWin); document.documentElement.appendChild(win); }
     drawWin(); lookups();
   }
@@ -150,12 +150,12 @@ TDP.split = (() => {
   function drawWin(msg) {
     if (!win || !wst) return;
     const D = T.data.D, W = wst;
-    const rows = W.rows.map((r, i) => `<tr><td class="small">${i + 1}</td><td><input type="text" data-w="id" data-i="${i}" value="${T.esc(r.id)}" placeholder="Match Play ID or link"><div class="small">${r.t ? T.esc(r.t.name) : idOf(r.id) ? 'looking it up…' : ''}</div></td>
+    const rows = W.rows.map((r, i) => `<tr><td class="small">${i + 1}</td><td><input type="text" data-w="id" data-i="${i}" value="${T.esc(r.id)}" placeholder="Match Play ID or link"><div class="small">${r.t ? `<a class="link" href="/tournaments/${r.t.tournamentId}" target="_blank">${T.esc(r.t.name)}</a>` : idOf(r.id) ? 'looking it up…' : ''}</div></td>
       <td><input type="text" data-w="name" data-i="${i}" value="${T.esc(r.name)}" style="width:110px"></td>
       <td style="white-space:nowrap"><button class="btn sm sec" data-w="up" data-i="${i}" ${i ? '' : 'disabled'}>↑</button><button class="btn sm sec" data-w="down" data-i="${i}" ${i < W.rows.length - 1 ? '' : 'disabled'}>↓</button>${W.rows.length > 2 ? `<button class="btn sm sec" data-w="rm" data-i="${i}">✕</button>` : ''}</td></tr>`).join('');
     win.shadowRoot.innerHTML = `<style>${T.panel.CSS}:host{all:initial}.wrap{position:fixed;inset:0;width:auto;z-index:2147482500}.ov{position:fixed;inset:0;background:rgba(17,24,39,.45);display:flex;align-items:flex-start;justify-content:center;padding-top:8vh}.dlg{background:var(--card);border-radius:10px;width:620px;max-width:94vw;max-height:84vh;overflow:auto;box-shadow:0 20px 45px rgba(0,0,0,.25)}.dh{padding:14px 16px;font-weight:600;border-bottom:1px solid var(--line)}.db{padding:14px 16px}.df{padding:12px 16px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end}</style>
       <div class="wrap${T.isDark() ? ' dark' : ''}"><div class="ov"><div class="dlg"><div class="dh">Split qualifying</div><div class="db">
-      ${msg ? `<div class="callout ${msg.kind || ''}">${msg.text}</div>` : ''}
+      ${msg ? `<div class="callout ${msg.kind || ''}">${msg.text}</div>` : W.note ? `<div class="callout">${W.note}</div>` : ''}
       <div class="lab">Qualifying groups <span class="small">(in order - seeds alternate starting with the group whose 1st place has the most points)</span></div>
       <table class="mb"><tr><th></th><th>Tournament</th><th>Short name</th><th></th></tr>${rows}</table>
       <button class="btn sm sec" data-w="add">+ Add another group</button>
