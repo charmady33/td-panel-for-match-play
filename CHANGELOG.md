@@ -2,6 +2,10 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.36.1 - 2026-11-23
+- "Watching for new rounds" in the header only shows while there's something to watch (qualifying and finals): not on a completed tournament, and not once its last round is done.
+- A finished event stops listening for live updates, and a completed tournament is re-checked at most every 2 minutes.
+
 ## 0.36.0 - 2026-11-23
 - TD and Scorekeeper labels are no longer added or fixed by the extension (labels already on players stay) (item 147).
 - Eligibility labels only run on a qualifying with an IFPA rank cut, and only when its player list changes - no label checks on finals, tournaments without eligibility rules, or every page redraw (item 148).

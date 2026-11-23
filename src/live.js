@@ -47,7 +47,7 @@ TDP.live = (() => {
   // the tournaments to listen to (replaces the list)
   function watch(ids) {
     want = new Set(ids.filter(Boolean).map(Number));
-    if (!want.size) return;
+    if (!want.size) return sync();   // (nothing to listen to: unsubscribe)
     if (!ws || ws.readyState > 1) connect(); else sync();
   }
   function stop() { want.clear(); clearTimeout(timer); clearInterval(pingT); try { if (ws) ws.close(); } catch (e) { /* */ } ws = null; ok = false; }

@@ -317,6 +317,7 @@ TDP.data = (() => {
     stop();
     timer = setInterval(() => {
       ticks++;
+      if (D.t && isCompleted(D.t) && ticks % 8) return;   // 0.36.1: a completed tournament doesn't change by itself - every 2 min at most
       if (document.hidden) { if (autosOn() && ticks % 4 === 0) refresh(false, { api: true }); return; }
       if ((T.page && T.page.get(D.tid)) || (T.live && T.live.ok())) { if (ticks % 4 === 0) refresh(); return; }
       refresh();

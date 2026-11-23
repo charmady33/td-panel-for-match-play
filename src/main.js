@@ -134,7 +134,7 @@ var TDP = window.TDP || (window.TDP = {});
   });
   T.data.on(D => {
     if (off()) return;
-    if (D.t && D.isTD) T.live.watch(famOf(D));
+    if (D.t && D.isTD) T.live.watch(T.isDone(D.t) && (!D.qual || T.isDone(D.qual)) && (D.finals || []).every(f => f.t && T.isDone(f.t)) ? [] : famOf(D));   // (0.36.1: a finished event - nothing to listen to)
     if (D.isTD === false && T.settings.token) { T.panel.unmount(); return; }   // not your tournament: stay out of the way
     T.panel.mount(); T.panel.render();
     T.embed.render(); T.inpage.render();

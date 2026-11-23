@@ -7,6 +7,14 @@ var TDP = window.TDP || (window.TDP = {});
 
 TDP.panel = (() => {
   const T = TDP, D = () => T.data.D;
+  // 0.36.1: the chip only while there's something to watch (qualifying and finals): the tournament is going and its last
+  // round isn't done yet - a completed tournament, or every round played, shows nothing
+  function watching(x) {
+    if (!x || !x.t || String(x.t.status) !== 'started') return false;
+    if (T.maxmp && T.maxmp.isMax(x)) return true;
+    const total = x.t.roundCount || x.t.duration || 0, r = x.rounds && x.rounds[x.rounds.length - 1];
+    return !(total && r && String(r.status) === 'completed' && x.rounds.length >= total);
+  }
   let host = null, root = null;
   const CUTCOL = { green: ['#d1fae5', '#065f46', '#10b981'], fuchsia: ['#fae8ff', '#86198f', '#d946ef'], blue: ['#dbeafe', '#1e40af', '#3b82f6'], sky: ['#e0f2fe', '#075985', '#0ea5e9'], orange: ['#ffedd5', '#9a3412', '#f97316'], rose: ['#ffe4e6', '#9f1239', '#f43f5e'], red: ['#fee2e2', '#991b1b', '#ef4444'], yellow: ['#fef9c3', '#854d0e', '#eab308'], amber: ['#fef3c7', '#92400e', '#f59e0b'], violet: ['#ede9fe', '#5b21b6', '#8b5cf6'], purple: ['#f3e8ff', '#6b21a8', '#a855f7'], indigo: ['#e0e7ff', '#3730a3', '#6366f1'], gray: ['#f3f4f6', '#374151', '#9ca3af'], teal: ['#ccfbf1', '#115e59', '#14b8a6'], pink: ['#fce7f3', '#9d174d', '#ec4899'] };
   // dark mode: the line's colour as a see-through tint with light text (item 115)
@@ -128,7 +136,7 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--pri);vertical-ali
       + b('#d1fae5', '#065f46', `● ${c.active} active`, 'Games still being played')
       + (c.pending ? b('#fef3c7', '#92400e', `${c.pending} pending approval${c.pending === 1 ? '' : 's'}`, 'Every score entered, waiting for your approval') : '')
       + (c.partial ? b('#f3f4f6', '#374151', `${c.partial} partial`, 'Some scores entered - not complete') : '')
-      + (() => { const st = T.tstate[D.tid] || {}; return st.auto || st.autoAssign || st.maxAuto ? b('#ede9fe', '#5b21b6', st.maxAuto ? 'Auto create matches on' : 'Watching for new rounds', 'An automatic option is on: new rounds (also started on a phone) and finished rounds are handled, even with this tab in the background or closed while Chrome is open') : ''; })();
+      + (() => { const st = T.tstate[D.tid] || {}; return (st.auto || st.autoAssign || st.maxAuto) && watching(D) ? b('#ede9fe', '#5b21b6', st.maxAuto ? 'Auto create matches on' : 'Watching for new rounds', 'An automatic option is on: new rounds (also started on a phone) and finished rounds are handled, even with this tab in the background or closed while Chrome is open') : ''; })();
     if (el.dataset.h !== html) { el.dataset.h = html; el.shadowRoot.innerHTML = html; }
   }
 
