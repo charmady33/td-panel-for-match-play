@@ -221,20 +221,32 @@ TDP.cutoffs = (() => {
 .mf{display:flex;flex-direction:column;gap:8px}.mf .gap{align-items:center;flex-wrap:wrap}.mf input[type=text],.mf input[type=number],.mf select{max-width:420px}
 .sub3{display:grid;grid-template-columns:120px 1fr 120px;gap:8px;max-width:520px}.sub3 label{font-size:12px;color:var(--soft)}
 @media(max-width:640px){.mrow{grid-template-columns:1fr}}</style>`;
+  // item 157: Split qualifying sits right under Match Play's Format (only for qualifying formats - not brackets / finals)
+  const FIN_FORMATS = ['group_bracket', 'bracket', 'double_bracket', 'golf_bracket', 'bowling', 'ladder', 'amazingrace'];
+  const fmtSel = () => document.querySelector('main #format, main select[name=format]');
+  const splitOn = () => !!(copts && copts.split.on && !FIN_FORMATS.includes((fmtSel() || {}).value));
+  function formatRow() {
+    const sel = fmtSel(), nm = document.querySelector('main #name'); if (!sel) return null;
+    let r = sel; while (r.parentElement && !(nm && r.parentElement.contains(nm))) r = r.parentElement;   // the Format row: the box beside the Name row
+    return r.parentElement ? r : null;
+  }
+  if (!T.isFrame) document.addEventListener('change', e => { if (e.target && e.target.id === 'format' && onCreatePage()) createRender(); }, true);
   function createRender() {
-    if (T.isFrame || !onCreatePage()) { T.inpage.block('tdp-cut-create', null); return; }
+    if (T.isFrame || !onCreatePage()) { T.inpage.block('tdp-cut-create', null); T.inpage.block('tdp-split-create', null); return; }
     const sub = [...document.querySelectorAll('main button')].find(b => /^Create tournament$/i.test(T.txt(b)));
     const form = sub && (sub.closest('form') || sub.parentElement);
     if (!form) { T.inpage.block('tdp-cut-create', null); return; }
     if (!copts) { cload().then(createRender); return; }
-    const L = copts.lines, sp = copts.split;
+    const L = copts.lines, sp = { ...copts.split, on: splitOn() };
     const shown = sp.on ? L.slice(0, 1) : L;   // split qualifying: one finals for every group
     let foot = sub; while (foot.parentElement && foot.parentElement !== form && foot.parentElement.tagName !== 'MAIN') foot = foot.parentElement;   // (the button row)
     const row = (label, hint, fields) => `<div class="mrow"><div class="ml">${label}${hint ? `<span class="small">${hint}</span>` : ''}</div><div class="mf">${fields}</div></div>`;
-    let h = CCSS + row('Split qualifying', 'TD Panel', `<label class="gap"><input type="checkbox" data-c="split" ${sp.on ? 'checked' : ''}><span>Run qualifying in groups that feed one finals</span></label>
-      ${sp.on ? `<label class="gap">Groups <input type="number" min="2" max="6" data-c="ngroups" value="${sp.groups.length}" style="width:70px"></label>
+    const fr = formatRow(), qualFmt = !FIN_FORMATS.includes((fmtSel() || {}).value);
+    T.inpage.block('tdp-split-create', fr && qualFmt ? fr : null, 'after', `<div style="margin:0">${CCSS}${row('Split qualifying', 'TD Panel', `<label class="gap"><input type="checkbox" data-c="split" ${sp.on ? 'checked' : ''}><span>Run qualifying in groups that feed one finals</span></label>
+      ${sp.on ? `<label class="gap">Groups <input type="number" min="2" max="4" data-c="ngroups" value="${sp.groups.length}" style="width:70px"></label>
       ${sp.groups.map((g, i) => `<label class="gap">Group ${i + 1} <input type="text" data-c="gname" data-i="${i}" value="${T.esc(g)}" style="max-width:260px"></label>`).join('')}
-      <span class="small">Each group is its own tournament (this one is group 1), named "<i>tournament name</i> - <i>group</i>", same format, date and cutoff line. Seeds alternate between the groups: the group whose 1st place has the most points goes first.</span>` : ''}`);
+      <span class="small">Each group is its own tournament (this one is group 1), named "<i>tournament name</i> - <i>group</i>", same format, date and cutoff line. Seeds alternate between the groups: the group whose 1st place has the most points goes first.</span>` : ''}`)}</div>`, onCreateEvent);
+    let h = CCSS;
     shown.forEach((l, i) => {
       const X = sp.on ? '' : T.letter(i) + ' ', fin = `${X}Finals`;
       h += row(`${fin} format`, i && !sp.on ? `<button class="link" data-c="rm" data-i="${i}" type="button">Remove</button>` : 'TD Panel', `<select data-c="format" data-i="${i}"><option value=""${l.format ? '' : ' selected'}>No finals</option>${FORMATS.map(([v, t]) => `<option value="${v}"${l.format === v ? ' selected' : ''}>${t}</option>`).join('')}</select>
@@ -256,7 +268,7 @@ TDP.cutoffs = (() => {
     if (e.type === 'click' && c === 'add') L.push(newLine(L.length));
     else if (e.type === 'click' && c === 'rm') L.splice(i, 1);
     else if (e.type === 'change' && c === 'split') sp.on = el.checked;
-    else if (e.type === 'change' && c === 'ngroups') { const n = Math.max(2, Math.min(6, Math.round(+el.value || 2))); while (sp.groups.length < n) sp.groups.push(`Group ${sp.groups.length + 1}`); sp.groups.length = n; }
+    else if (e.type === 'change' && c === 'ngroups') { const n = Math.max(2, Math.min(4, Math.round(+el.value || 2))); while (sp.groups.length < n) sp.groups.push(`Group ${sp.groups.length + 1}`); sp.groups.length = n; }
     else if (e.type === 'change' && c === 'gname') { sp.groups[i] = el.value.trim() || `Group ${i + 1}`; T.store.set('cutoffs:create', copts); return; }
     else if (e.type === 'change' && c === 'cut') L[i].cut = el.checked;
     else if (e.type === 'change' && c === 'format') L[i].format = el.value;
@@ -266,7 +278,7 @@ TDP.cutoffs = (() => {
   }
   if (!T.isFrame) document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('button'); if (!b || !onCreatePage() || !/^Create tournament$/i.test(T.txt(b)) || !copts) return;
-    const sp = copts.split, lines = (sp.on ? copts.lines.slice(0, 1) : copts.lines).map(l => ({ ...l }));
+    const sp = { ...copts.split, on: splitOn() }, lines = (sp.on ? copts.lines.slice(0, 1) : copts.lines).map(l => ({ ...l }));
     if (!sp.on && !lines.some(l => l.format || l.cut)) return;   // nothing to set up
     const m = document.querySelector('main'), v = sel => ((m && m.querySelector(sel)) || {}).value || '';
     const split = sp.on ? { groups: [...sp.groups], base: v('#name').trim(), format: v('#format'), date: v('#startDate'), time: v('#startTime'), test: !!(m && m.querySelector('#test-enabled') && m.querySelector('#test-enabled').checked) } : null;

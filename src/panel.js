@@ -122,6 +122,26 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--pri);vertical-ali
   function unmount() { if (host) { host.remove(); host = root = null; } chip(null); tokenPrompt(false); }
   const isDark = () => TDP.isDark();
 
+  // item 158: knockout formats (strikes, Amazing Race, brackets, ladder) while running - how many players are still in.
+  // Strikes: under Match Play's strike limit (standings' strikeCount). Others: a player who played is out once a later round
+  // has games without them (players who haven't played yet - byes, a ladder's later entries - are still in).
+  const KO = new Set(['knockout', 'group_knockout', 'amazingrace', 'bracket', 'double_bracket', 'group_bracket', 'golf_bracket', 'ladder']);
+  function stillIn(D) {
+    const t = D && D.t; if (!t || !KO.has(t.type) || String(t.status) !== 'started') return null;
+    const players = (t.players || []).filter(p => !p.tournamentPlayer || p.tournamentPlayer.status !== 'inactive'), total = players.length; if (!total) return null;
+    const ids = new Set(players.map(p => p.playerId));
+    const out = Number(t.knockoutStrikeCount) || 0;
+    if (/knockout/.test(t.type) && out && D.qual && D.qual.tournamentId === D.tid && (D.standings || []).some(r => r.strikeCount != null)) {
+      const n = D.standings.filter(r => ids.has(r.playerId) && Number(r.strikeCount) < out).length;
+      return { in: n, total, out };
+    }
+    const order = [...(D.rounds || [])].sort((a, b) => ((a.index ?? a.roundId) - (b.index ?? b.roundId))).map(r => r.roundId), ri = {}; order.forEach((id, i) => { ri[id] = i; });
+    const last = {}; let top = -1;
+    for (const g of D.games || []) { const i = ri[g.roundId]; if (i == null || g.bye) continue; top = Math.max(top, i); for (const p of g.playerIds || []) last[p] = Math.max(last[p] ?? -1, i); }
+    if (top < 0) return { in: total, total, out: out || 0 };
+    return { in: [...ids].filter(id => last[id] == null || last[id] >= top).length, total, out: /knockout/.test(t.type) ? out : 0 };
+  }
+
   // ---------- header chip ----------
   // next to the tournament's format line under its name ("Group match play ?")
   function chip(D) {
@@ -134,6 +154,7 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--pri);vertical-ali
     const dk = T.isDark(), b = (bg, fg, t, title) => `<span title="${T.esc(title)}" style="display:inline-flex;align-items:center;border-radius:9999px;padding:1px 8px;margin-left:6px;font:500 12px ui-sans-serif,system-ui,sans-serif;background:${dk ? fg + '66' : bg};color:${dk ? '#f3f4f6' : fg};white-space:nowrap">${t}</span>`;   // (dark mode: a see-through tint, item 115)
     const html = (r ? b('#e0e7ff', '#3730a3', T.esc(r.name || 'Round'), `${c.done} of ${c.total} games done`) : '')
       + b('#d1fae5', '#065f46', `● ${c.active} active`, 'Games still being played')
+      + (() => { const k = stillIn(D); return k ? b('#fee2e2', '#991b1b', `${k.in} of ${k.total} still in${k.out ? ` · out at ${k.out} strikes` : ''}`, 'Players not knocked out yet') : ''; })()
       + (c.pending ? b('#fef3c7', '#92400e', `${c.pending} pending approval${c.pending === 1 ? '' : 's'}`, 'Every score entered, waiting for your approval') : '')
       + (c.partial ? b('#f3f4f6', '#374151', `${c.partial} partial`, 'Some scores entered - not complete') : '')
       + (() => { const st = T.tstate[D.tid] || {}; return (st.auto || st.autoAssign || st.maxAuto) && watching(D) ? b('#ede9fe', '#5b21b6', st.maxAuto ? 'Auto create matches on' : 'Watching for new rounds', 'An automatic option is on: new rounds (also started on a phone) and finished rounds are handled, even with this tab in the background or closed while Chrome is open') : ''; })();
@@ -219,5 +240,5 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--pri);vertical-ali
     render();
   }
 
-  return { CSS, cutColor: cc, mount, unmount, render, showCountdown, setAutoState: () => {}, say };
+  return { stillIn, CSS, cutColor: cc, mount, unmount, render, showCountdown, setAutoState: () => {}, say };
 })();

@@ -2,6 +2,10 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.39.0 - 2026-11-23
+- Create new tournament: Split qualifying sits right under Match Play's Format (hidden for bracket / finals formats), 2 to 4 groups (item 157).
+- Knockout formats (strikes, Amazing Race, single / double / group elimination, ladder): the header shows "18 of 32 still in" while the tournament runs - for strikes with "out at 10 strikes" (item 158).
+
 ## 0.38.1 - 2026-11-23
 - Submit to IFPA, strikes: Match Play's own strike settings are used - number of strikes, strike type (Fair, Progressive, Traditional, Slow, Fast) and strikes in 3-player groups - so nothing to pick; the calculator link carries the exact strikes per place. A warning when the meaningful games go over IFPA's TGP cap.
 

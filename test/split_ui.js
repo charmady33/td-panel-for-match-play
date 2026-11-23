@@ -166,19 +166,29 @@ const st = id => S[id].map(([playerId, position, points]) => ({ playerId, positi
   });
   ok(drv.r1 === '12' && drv.nr === '10' && drv.sd === 'ifpa' && drv.open === 0, '128 settings drivers (select + hidden radio): ' + JSON.stringify(drv));
   // 119: the Create page card (Match Play layout: Format, Name, Cutoff rows; split option)
-  await page.route('https://app.matchplay.events/tournaments/new', route => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html><body><main><form><div><label for="name">Tournament name</label><input id="name"></div><div><select id="format"><option value="group_matchplay">Group match play</option></select></div><div><button type="button">Create tournament</button></div></form></main></body></html>' }));
+  await page.route('https://app.matchplay.events/tournaments/new', route => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html><body><main><form><div><label for="name">Tournament name</label><input id="name"></div><div><select id="format"><option value="group_matchplay">Group match play</option><option value="bracket">Single elimination bracket</option></select></div><div><button type="button">Create tournament</button></div></form></main></body></html>' }));
   await page.goto('https://app.matchplay.events/tournaments/new');
   await page.evaluate(() => { localStorage.setItem('tdp:settings', JSON.stringify({ token: 't' })); localStorage.setItem('tdp:cutoffs:create', JSON.stringify({ on: true, split: { on: true, groups: ['Early Group', 'Late Group'] } })); });
   await page.addScriptTag({ content: bundle }); await page.waitForTimeout(2500);
   console.log('create dbg', await page.evaluate(() => [location.pathname, !!document.querySelector('main button'), typeof TDP.cutoffs.createRender, (()=>{try{TDP.cutoffs.createRender(); return 'ran'}catch(e){return e.message}})()]));
   await page.waitForTimeout(500);
   const card = await page.evaluate(() => { const h = document.getElementById('tdp-cut-create'); return h ? [...h.shadowRoot.querySelectorAll('.ml')].map(x => x.firstChild ? x.firstChild.textContent.trim() : '').filter(Boolean).join(' | ') : null; });
-  ok(card === 'Split qualifying | Finals format | Cutoff line', '122 card rows (split on, no format yet): ' + card);
+  ok(card === 'Finals format | Cutoff line', '122 card rows (split on, no format yet): ' + card);
+  // 157: Split qualifying right under Match Play's Format; gone for a bracket format
+  const sp157 = await page.evaluate(async () => {
+    const h = document.getElementById('tdp-split-create'), at = h && h.previousElementSibling && !!h.previousElementSibling.querySelector('#format');
+    const txt = h ? h.shadowRoot.querySelector('.ml').textContent.trim() : null, max = h ? h.shadowRoot.querySelector('[data-c=ngroups]').max : null;
+    const f = document.getElementById('format'); f.value = 'bracket'; f.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(r => setTimeout(r, 200));
+    const gone = !document.getElementById('tdp-split-create'), card = [...document.getElementById('tdp-cut-create').shadowRoot.querySelectorAll('.ml')].map(x => x.firstChild ? x.firstChild.textContent.trim() : '').filter(Boolean).join(' | ');
+    f.value = 'group_matchplay'; f.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(r => setTimeout(r, 200));
+    return { at, txt, max, gone, card, back: !!document.getElementById('tdp-split-create') };
+  });
+  ok(sp157.at && /^Split qualifying/.test(sp157.txt) && sp157.max === '4' && sp157.gone && sp157.back && /^A Finals format/.test(sp157.card), '157 under Format, up to 4 groups, hidden for a bracket: ' + JSON.stringify(sp157));
   // pick a format and tick the cutoff line: Name appears; Players above may stay empty
   const card2 = await page.evaluate(async () => { const r = document.getElementById('tdp-cut-create').shadowRoot; const f = r.querySelector('[data-c=format]'); f.value = 'group_bracket'; f.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(x => setTimeout(x, 100));
     const c = document.getElementById('tdp-cut-create').shadowRoot.querySelector('[data-c=cut]'); c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(x => setTimeout(x, 100));
     return [...document.getElementById('tdp-cut-create').shadowRoot.querySelectorAll('.ml')].map(x => x.firstChild ? x.firstChild.textContent.trim() : '').filter(Boolean).join(' | '); });
-  ok(card2 === 'Split qualifying | Finals format | Finals name | Cutoff line', '122 with a format + cutoff ticked: ' + card2);
+  ok(card2 === 'Finals format | Finals name | Cutoff line', '122 with a format + cutoff ticked: ' + card2);
   // no number yet: no cutoff step; the finals is still created (not split)
   const steps = await page.evaluate(async () => { window.__jobs = []; TDP.jobs.start = async (t, s) => { window.__jobs.push({ t, s: s.map(x => x.op + ' ' + JSON.stringify(x.args)) }); };
     await TDP.store.set('cutoffs:pending', { lines: [{ format: 'group_bracket', name: 'A Finals', cut: true, above: '', text: 'A FINALS CUTOFF', rank: '' }], split: null, at: Date.now() });
