@@ -79,7 +79,7 @@ TDP.mp = (() => {
   // item 137: a finals Match Play doesn't link to a qualifying (split qualifying) has no "Add from qualifying":
   // Add players -> Existing players, ticked by name. A name that's missing or there twice stops it (no guessing).
   async function addExisting(names, tick = noTick) {
-    T.click(await needBtn(/^Add players$/, document.querySelector('main')));
+    T.click(await needBtn(/^(Add(\.\.\.|…) ?)?Add players$|^Add(\.\.\.|…)$/, document.querySelector('main'))); // narrow window: "Add..."
     const d = await needDialog();
     const tab = T.findBtn(d, /^Existing players/); if (tab) T.click(tab);
     const boxes = (await listLoaded(d)).filter(b => !b.disabled);
@@ -318,7 +318,7 @@ TDP.mp = (() => {
   }
   // returns how many were added from the list; the rest (if any) go in by name on the Batch tab
   async function addTestPlayers(n, tick = noTick, exclude = null) {   // exclude: names not to pick (split qualifying: already in another group)
-    T.click(await needBtn(/^Add players$/, document.querySelector('main')));
+    T.click(await needBtn(/^(Add(\.\.\.|…) ?)?Add players$|^Add(\.\.\.|…)$/, document.querySelector('main'))); // narrow window: "Add..."
     let d = await needDialog();
     const tab = T.findBtn(d, /^Existing players/); if (tab) T.click(tab);
     const boxes = (await listLoaded(d)).filter(b => !b.disabled && !b.checked);
@@ -335,7 +335,7 @@ TDP.mp = (() => {
     if (short > 0) {
       // "Test Player N": numbered after the ones you already have, so they're reused next time
       const top = Math.max(0, ...names.map(x => +((x.match(/^Test Player (\d+)$/) || [])[1] || 0)));
-      T.click(await needBtn(/^Add players$/, document.querySelector('main')));
+      T.click(await needBtn(/^(Add(\.\.\.|…) ?)?Add players$|^Add(\.\.\.|…)$/, document.querySelector('main'))); // narrow window: "Add..."
       d = await needDialog();
       T.click(await needBtn(/^Batch$/, d));
       const ta = await T.waitFor(() => d.querySelector('textarea'), 4000) || fail('No Batch box in Add players.');

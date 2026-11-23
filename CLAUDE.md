@@ -1,11 +1,11 @@
 # TD Panel for Match Play — notes for Claude
 
 Chrome MV3 extension for pinball tournament directors on app.matchplay.events. Tools are built into Matchplay's own
-pages (no sidebar). Current version: **0.34.0** (see README.md for what each version added).
+pages (no sidebar). Current version: **0.34.1** (see README.md for what each version added).
 
 ## How the maintainer (Clark) wants to work
 - **Propose a plan first, then wait for "code it".** Don't change code until he says so. Number each proposed item
-  (the next free number is **140**; 35 is agreed and waiting — see docs/PENDING.md).
+  (the next free number is **141**; 35 is agreed and waiting — see docs/PENDING.md).
 - Edit files in place with targeted changes; don't rewrite whole files.
 - Explain in plain language; he's a TD, not a developer. Keep messages short and concrete.
 - Each release: bump `manifest.json` "version", `TDP.VERSION` in `src/util.js` and `package.json`; add the version at
@@ -101,7 +101,7 @@ pages (no sidebar). Current version: **0.34.0** (see README.md for what each ver
   tournaments, each with Add. Drivers: `T.mp.readSetting / setSetting / linkArenas`.
 - Split qualifying (item 116): Match Play links a finals to one qualifying only - groups and their finals are not linked there.
   The extension's link is per computer (tstate `split`); Match Play's Linked arenas + same-day names make it visible anywhere
-  ("Looks like split qualifying" under Config, item 139). A split finals has no "Add from qualifying": Add players → Existing players.
+  ("Looks like split qualifying" under Config, item 139). A split finals has no "Add from qualifying": Add players → Existing players (decided on the page; check-in steps carry the names, 0.34.1).
   Space City 2026 (#266106 / #266107 → #278290): seeds strictly alternate, the group with the higher 1st place first; ties were
   broken outside Match Play (standings still tied).
 - Real time API (experimental): Pusher web socket wss://ws.app.matchplay.events/app/tnrxzkahdeullnwje83e?protocol=7&client=js&version=8.5.0&flash=false,

@@ -65,7 +65,7 @@ const st = id => S[id].map(([playerId, position, points]) => ({ playerId, positi
   await page.waitForTimeout(200);
   await page.evaluate(async () => { const r = document.getElementById('tdp-embed').shadowRoot; for (const k of [0, 1, 2]) { const c = r.querySelectorAll('input.ck')[k]; c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(x => setTimeout(x, 100)); } r.querySelector('[data-act=now]').click(); await new Promise(x => setTimeout(x, 1500)); });
   const job = await page.evaluate(() => JSON.stringify((window.__jobs[0] || {}).s && window.__jobs[0].s.map(x => x.op + ':' + JSON.stringify(x.args && (x.args.names || x.args.ids)))));
-  ok(/addPlayers:\[(700|600|701),(700|600|701),(700|600|701)\]/.test(job || '') && (job || '').replace(/\\/g, '').includes('seeds:["L1","E1","L2"]'), '116 Confirm: add + seeds in combined order: ' + job);
+  ok(/addPlayers:\[\\?"(E1|L1|L2)\\?",/.test(job || '') && (job || '').replace(/\\/g, '').includes('seeds:["L1","E1","L2"]'), '116 Confirm: add + seeds in combined order: ' + job);
   // 117: Standings tab of the Early group: boxes + Confirm
   path0 = '/tournaments/501/standings';
   await page.goto('https://app.matchplay.events' + path0);

@@ -93,8 +93,11 @@ TDP.jobs = (() => {
     async labels(a) { const P = counter(a.groups.length); for (const g of a.groups) { P.to(P.done, `${g.labels.join(', ') || 'no label'} · ${g.ids.length} player${g.ids.length === 1 ? '' : 's'}`); await T.mp.setLabels(g.ids, g.labels, g.color || a.color); P.tick(`${g.ids.length} player${g.ids.length === 1 ? '' : 's'} labelled`); } },
     async addPlayers(a) {
       // split qualifying finals (not linked in Match Play): by name from your players list - item 137
-      if (T.data.D.split && !(await T.waitFor(() => T.findBtn(document.querySelector('main') || document, 'Add from qualifying'), 3000))) {
-        const pm = T.data.playerMap(T.data.D.qual || {}), names = a.ids.map(id => (pm[id] || {}).name).filter(Boolean);
+      // 0.34.1: decided on the page itself (the worker frame doesn't know about the split); names come with the step
+      if (!(await T.waitFor(() => T.findBtn(document.querySelector('main') || document, 'Add from qualifying'), 4000))) {
+        const pm = T.data.playerMap((T.data.D || {}).qual || {});
+        const names = (a.names && a.names.length ? a.names : a.ids.map(id => (pm[id] || {}).name)).filter(Boolean);
+        if (!names.length) throw new Error('Couldn\'t find "Add from qualifying" and no player names to add');
         const n = await T.mp.addExisting(names, note); return `${n} added`;
       }
       await T.mp.addFromQualifying(a.ids);

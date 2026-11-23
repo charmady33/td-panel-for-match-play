@@ -241,7 +241,7 @@ tr.capped td{opacity:.55}
           steps.push({ tid: o.finals.tid, page: 'players', op: 'deactivate', args: { ids: [id] }, label: `Deactivating ${nameOf(D, id)} in ${o.letter} (moved up to ${x.letter})` });
       }
       const tid = x.finals.tid;
-      if (add.length) steps.push({ tid, page: 'players', op: 'addPlayers', args: { ids: add }, label: `${x.letter}: adding ${add.length} checked-in player${add.length === 1 ? '' : 's'}` });
+      if (add.length) steps.push({ tid, page: 'players', op: 'addPlayers', args: { ids: add, names: add.map(id => nameOf(D, id)).filter(n => typeof n === 'string') }, label: `${x.letter}: adding ${add.length} checked-in player${add.length === 1 ? '' : 's'}` });
       if (act.length) steps.push({ tid, page: 'players', op: 'activate', args: { ids: act }, label: `${x.letter}: activating ${act.length}` });
       if (deact.length) steps.push({ tid, page: 'players', op: 'deactivate', args: { ids: deact }, label: `${x.letter}: deactivating ${deact.length}` });
       // seeds: qualifying order for the planned players, then everyone else (backups) after them
