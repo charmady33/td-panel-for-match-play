@@ -2,6 +2,9 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.38.1 - 2026-11-23
+- Submit to IFPA, strikes: Match Play's own strike settings are used - number of strikes, strike type (Fair, Progressive, Traditional, Slow, Fast) and strikes in 3-player groups - so nothing to pick; the calculator link carries the exact strikes per place. A warning when the meaningful games go over IFPA's TGP cap.
+
 ## 0.38.0 - 2026-11-23
 - Completed tournaments: the split-group settings sync never copies from or into a completed group (item 152).
 - Old events never marked completed are left alone: copying arenas into a finals, turning a machine off/on across the event and moving games off a down machine only happen on an event that started, or had a game or round, in the last 3 days (item 153).

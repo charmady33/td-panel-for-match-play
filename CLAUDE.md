@@ -1,7 +1,7 @@
 # TD Panel for Match Play — notes for Claude
 
 Chrome MV3 extension for pinball tournament directors on app.matchplay.events. Tools are built into Matchplay's own
-pages (no sidebar). Current version: **0.38.0** (see README.md for what each version added).
+pages (no sidebar). Current version: **0.38.1** (see README.md for what each version added).
 
 ## How the maintainer (Clark) wants to work
 - **Propose a plan first, then wait for "code it".** Don't change code until he says so. Number each proposed item
@@ -120,6 +120,9 @@ pages (no sidebar). Current version: **0.38.0** (see README.md for what each ver
   broken outside Match Play (standings still tied).
 - Real time API (experimental): Pusher web socket wss://ws.app.matchplay.events/app/tnrxzkahdeullnwje83e?protocol=7&client=js&version=8.5.0&flash=false,
   channel tournaments.{ID}; events RoundCreatedOrUpdated, GameCreatedOrUpdated, RoundsDeleted, … (see item 59).
+- Strikes (checked on #285519): `type` knockout / group_knockout; `knockoutStrikeCount` = out at; `knockoutFourPlayerStrikes`
+  101 Fair (4P 0/1/1/2, 3P 0/1/2), 100 Progressive (0/1/2/3, 3P 0/1/2), 2 Traditional (two strikes a group), 1 Slow (one),
+  3 Fast (three); `knockoutThreePlayerStrikes` (only for 1/2/3): 0 = two strikes in 3P groups, 1 = one. `T.strikesim.fromMatchPlay`.
 - More in docs/matchplay-reference.md.
 
 ## Game timing rules (verified live 2026-10-26 on #280212: within 1 s)

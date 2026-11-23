@@ -192,11 +192,20 @@ TDP.ifpa = (() => {
     } else if (type === 'knockout' || type === 'group_knockout') {
       // item 155: IFPA grades strikes with its simulation calculator - the same method, run here (T.strikesim)
       const size = R.length ? Math.max(2, Math.min(4, Math.round(R.reduce((sm, x) => sm + x.size, 0) / R.length))) : 4;
-      const k = X.strk || {}, guess = strikesGuess(X), n = +k.strikes || guess || 3, st = T.strikesim.TYPES[k.type] ? k.type : 'fair', left = X.left || 1;
-      const sim = T.strikesim.run({ players, group: size, strikes: n, type: st, left });
-      out.mg = sim.mg;
-      out.math.push(`Strikes calculator method, 10,000 simulated events: ${players} players, ${size}-player groups, ${n} strikes, ${T.strikesim.TYPES[st].name}${left > 1 ? `, until ${left} remain` : ''} → ${sim.rounds} rounds on average = ${sim.mg}`);
-      out.strk = { tid: t.tournamentId, size, strikes: n, type: st, left, guessed: !k.strikes && !!guess, link: T.strikesim.link({ players, group: size, strikes: n, type: st, left }) };
+      // Match Play's own strike settings when it has them (strike count, strike type, 3-player groups); else the TD's pick
+      const mp = T.strikesim.fromMatchPlay(t), left = X.left || 1;
+      if (mp) {
+        const g = mp.group || size, sim = T.strikesim.run({ players, group: g, strikes: mp.strikes, dist: mp.dist, left });
+        out.mg = sim.mg;
+        out.math.push(`Strikes calculator method, 10,000 simulated events: ${players} players, ${g}-player groups, out at ${mp.strikes} strikes, ${mp.name}${left > 1 ? `, until ${left} remain` : ''} → ${sim.rounds} rounds on average = ${sim.mg}`);
+        out.strk = { tid: t.tournamentId, size: g, strikes: mp.strikes, left, fromMp: true, link: T.strikesim.link({ players, group: g, strikes: mp.strikes, dist: mp.dist, left }) };
+      } else {
+        const k = X.strk || {}, guess = strikesGuess(X), n = +k.strikes || guess || 3, st = T.strikesim.TYPES[k.type] ? k.type : 'fair';
+        const sim = T.strikesim.run({ players, group: size, strikes: n, type: st, left });
+        out.mg = sim.mg;
+        out.math.push(`Strikes calculator method, 10,000 simulated events: ${players} players, ${size}-player groups, ${n} strikes, ${T.strikesim.TYPES[st].name}${left > 1 ? `, until ${left} remain` : ''} → ${sim.rounds} rounds on average = ${sim.mg}`);
+        out.strk = { tid: t.tournamentId, size, strikes: n, type: st, left, guessed: !k.strikes && !!guess, link: T.strikesim.link({ players, group: size, strikes: n, type: st, left }) };
+      }
     } else if (type === 'bracket' || type === 'double_bracket') {
       const bo = [1, 3, 5, 7].includes(t.gamesPerRound) ? t.gamesPerRound : 1;
       if (type === 'bracket') {
@@ -270,6 +279,7 @@ TDP.ifpa = (() => {
       if (q.mg == null) unknown = true; else total += q.mg;
     }
     parts.filter(p => p.counts).forEach(p => p.flags.forEach(x => warns.push(x)));
+    if (total * PCT_PER_GAME > (Fs.length ? 200 : 100)) warns.push(`${n1(total)} meaningful games is over ${Fs.length ? 200 : 100}% TGP - IFPA caps TGP, so the extra doesn't count. Check with IFPA if unsure.`);
     return { parts, total: n1(total), unknown, warns: [...new Set(warns)] };
   }
 
@@ -386,6 +396,7 @@ ol.todo{padding-left:0;list-style:none}ol.todo li{display:flex;gap:8px;align-ite
 
   // items 155 / 156: the settings IFPA's numbers depend on, right by the number (changing one works it out again)
   function extra(p) {
+    if (p.strk && p.strk.fromMp) return `<div class="gap mt" style="align-items:center"><span class="small">Strike settings from Match Play.</span> <a class="link" href="${p.strk.link}" target="_blank" rel="noopener">Check on the calculator ↗</a></div><div class="small">The number can move a little between runs (it's a simulation, like IFPA's calculator).</div>`;
     if (p.strk) {
       const k = p.strk, types = T.strikesim.TYPES;
       return `<div class="gap mt" style="flex-wrap:wrap;align-items:center"><select data-f="strkType" data-tid="${k.tid}" style="width:auto">${Object.entries(types).map(([v, x]) => `<option value="${v}"${v === k.type ? ' selected' : ''}>${x.name}</option>`).join('')}</select>

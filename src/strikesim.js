@@ -39,6 +39,18 @@ TDP.strikesim = (() => {
     strict: { name: 'Strict group strikes', letter: 'S', d: [[0, 1], [0, 1, 1], [0, 0, 1, 1]] },
     oprah: { name: 'Oprah strikes', letter: 'O', d: [[0, 1], [0, 1, 1], [0, 1, 1, 1]] },
   };
+  // Match Play's own settings (group_knockout / knockout): knockoutStrikeCount, knockoutFourPlayerStrikes (101 Fair 0/1/1/2,
+  // 100 Progressive 0/1/2/3, 2 Traditional - two strikes a group, 1 Slow - one, 3 Fast - three) and, for Traditional /
+  // Slow / Fast, knockoutThreePlayerStrikes (0 = two strikes in a 3-player group, 1 = one). Fair / Progressive: 3P 0/1/2.
+  const MP4 = { 101: ['Fair strikes', [0, 1, 1, 2]], 100: ['Progressive strikes', [0, 1, 2, 3]], 2: ['Traditional (two strikes)', [0, 0, 1, 1]], 1: ['Slow (one strike)', [0, 0, 0, 1]], 3: ['Fast (three strikes)', [0, 1, 1, 1]] };
+  function fromMatchPlay(t) {
+    if (!t || !/knockout/.test(t.type || '')) return null;
+    const n = Number(t.knockoutStrikeCount);
+    if (t.type === 'knockout') return n > 0 ? { strikes: n, dist: [[0, 1], [0, 0, 1], [0, 0, 0, 1]], name: 'Head-to-head (one strike to the loser)', group: 2 } : null;
+    const f = MP4[Number(t.knockoutFourPlayerStrikes)]; if (!f || !(n > 0)) return null;
+    const three = f[1][3] >= 2 ? [0, 1, 2] : Number(t.knockoutThreePlayerStrikes) === 1 ? [0, 0, 1] : [0, 1, 1];
+    return { strikes: n, dist: [[0, f[1][3] >= 2 ? 2 : 1], three, f[1]], name: f[0] + (f[1][3] >= 2 ? '' : `, ${three[1] ? 'two strikes' : 'one strike'} in 3-player groups`) };
+  }
   function rng(seed) {
     if (seed == null) return Math.random;
     let a = (seed >>> 0) || 1;
@@ -80,9 +92,9 @@ TDP.strikesim = (() => {
   }
   // the calculator page with this event filled in (its share link; it runs by itself when opened)
   function link(o) {
-    const t = TYPES[o.type] || TYPES.fair, d = t.d;
+    const t = TYPES[o.type] || TYPES.fair, d = o.dist || t.d;
     const g = [d[0][0], d[0][1], d[1][0], d[1][1], d[1][2], d[2][0], d[2][1], d[2][2], d[2][3]];
     return `https://gameboy9.github.io/strikes.html?tourney1=${[t.letter, o.players, o.left || 1, o.group || 4, o.strikes || 3, ...g].join(',')}`;
   }
-  return { TYPES, run, link };
+  return { TYPES, run, link, fromMatchPlay };
 })();

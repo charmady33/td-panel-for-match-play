@@ -49,6 +49,9 @@ const mk = (tid, name, n, base, pts) => {
   const m = T.ifpa.mgOf(X);
   ok(m.strk && m.strk.strikes === 4 && m.strk.guessed && Math.abs(m.mg - 14.1) < 0.4, 'strikes: 40 players, 4P groups, 4 strikes (from standings), fair ≈ 14.1: ' + m.mg);
   ok(/^https:\/\/gameboy9\.github\.io\/strikes\.html\?tourney1=F,40,1,4,4,0,2,0,1,2,0,1,1,2$/.test(m.strk.link), 'calculator link filled in: ' + m.strk.link);
+  // Match Play's own settings (#285519 "strikes test": group_knockout, 10 strikes, Fair = knockoutFourPlayerStrikes 101)
+  const Y = { ...X, t: { ...X.t, type: 'group_knockout', knockoutStrikeCount: 10, knockoutFourPlayerStrikes: 2, knockoutThreePlayerStrikes: 0 } }, my = T.ifpa.mgOf(Y);
+  ok(my.strk.fromMp && my.strk.strikes === 10 && /Traditional \(two strikes\), two strikes in 3-player groups/.test(my.math[0]) && /tourney1=F,40,1,4,10,0,1,0,1,1,0,0,1,1$/.test(my.strk.link), 'Match Play settings used (Traditional, 10 strikes): ' + my.mg + ' · ' + my.strk.link);
   X.strk = { type: 'progressive', strikes: 3 }; const m2 = T.ifpa.mgOf(X);
   ok(m2.strk.type === 'progressive' && m2.strk.strikes === 3 && !m2.strk.guessed && m2.mg < m.mg, 'TD picks progressive / 3: ' + m2.mg);
 }
