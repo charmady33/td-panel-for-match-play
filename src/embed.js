@@ -21,6 +21,7 @@ TDP.embed = (() => {
 .embed td,.embed th{padding:8px 12px}
 .embed .card{margin-bottom:16px}
 .ck{width:18px;height:18px}
+.embed td.small{white-space:nowrap}
 tr.pend td{background:#fffbeb}.dark tr.pend td{background:#3b2a06}
 tr.back td{background:var(--head)}
 tr.capped td{opacity:.55}
@@ -156,7 +157,7 @@ tr.capped td{opacity:.55}
         ${started ? `<div class="cb" style="padding-bottom:0"><div class="callout">${T.esc(lockMsg)}</div></div>`
           : inN > cap ? `<div class="cb" style="padding-bottom:0"><div class="callout warn">${inN} of ${cap} active: take one out.</div></div>`
           : full ? `<div class="cb" style="padding-bottom:0"><div class="callout ok">${x.letter} Finals is full (${inN} of ${cap}). Untick a player to check someone else in.</div></div>` : ''}
-        <table><tr><th style="width:36px">In</th><th style="width:60px">Seed</th><th>Name</th><th>Status</th></tr>
+        <table><tr><th style="width:36px">In</th><th style="width:110px">Seed</th><th>Name</th><th>Status</th></tr>
         ${x.picks.map((r, i) => vis(r) ? row(r, 'S' + (i + 1), false) : '').join('')}
         ${extras.map(p => { const r = T.finals.order(D).find(q => q.playerId === p.playerId); return r ? row(r, 'Added', true) : ''; }).join('')}
         ${x.backups.length ? `<tr><th colspan="4">Backups</th></tr>${tieRows}${bks.map((r, i) => vis(r) ? row(r, 'B' + (i + 1), true) : '').join('')}` : ''}
@@ -255,69 +256,91 @@ tr.capped td{opacity:.55}
   }
   const nameOf = (D, id) => ((T.data.playerMap(D.qual)[id]) || {}).name || id;
 
-  // ---------- item 117: check-in boxes on the qualifying Standings tab (same ticks as the finals' Players tab) ----------
+  // ---------- items 117, 136: finals check-in on the qualifying Standings tab, in the "Finals standings (eligibility
+  // applied)" table - a box, the status, Not playing / Undo - the same ticks as the finals' Players tab ----------
   let doneOk = { tid: null, v: false, at: 0 };
   const pendOf = fid => (T.tstate[fid] || {}).ckPending || {};
-  function standings(D) {
-    if (T.isFrame) return;
-    const page = T.routePage(), table = page === 'standings' ? document.querySelector('main table') : null;
-    const on = table && D && D.t && D.isTD && D.qual && D.tid === D.qual.tournamentId && (D.finals || []).length && D.standings.length;
-    if (!on) { T.inpage.block('tdp-ck-bar', null); document.querySelectorAll('[data-tdp=ck]').forEach(e => e.remove()); return; }
-    // completed? (split qualifying: every group)
-    if (D.split && T.split) { if (doneOk.tid !== D.tid || Date.now() - doneOk.at > 20e3) { doneOk = { tid: D.tid, v: doneOk.tid === D.tid && doneOk.v, at: Date.now() }; T.split.allDone(D).then(v => { if (doneOk.v !== v) { doneOk.v = v; standings(T.data.D); } }).catch(() => {}); } }
+  const outOf = fid => (T.tstate[fid] || {}).ckOut || {};
+  function ckModel(D) {
+    if (T.isFrame || !D || !D.t || !D.isTD || !D.qual || D.tid !== D.qual.tournamentId || !(D.finals || []).length || !D.standings.length) return null;
+    if (D.split && T.split) { if (doneOk.tid !== D.tid || Date.now() - doneOk.at > 20e3) { doneOk = { tid: D.tid, v: doneOk.tid === D.tid && doneOk.v, at: Date.now() }; T.split.allDone(D).then(v => { if (doneOk.v !== v) { doneOk.v = v; T.inpage.render(); } }).catch(() => {}); } }
     const ready = D.split ? doneOk.v && String(D.t.status) === 'completed' : String(D.qual.status) === 'completed';
-    let card = table; while (card.parentElement && card.parentElement.tagName !== 'MAIN' && !/rounded|shadow/.test(card.className || '')) card = card.parentElement;
-    if (!ready) { T.inpage.block('tdp-ck-bar', card, 'before', `<div class="callout" style="margin:0 0 12px">Finals check-in opens here once ${D.split ? 'every qualifying group is' : 'the qualifying is'} completed.</div>`); document.querySelectorAll('[data-tdp=ck]').forEach(e => e.remove()); return; }
-    for (const f of D.finals) if (!T.tstate[f.tid]) { T.tstate[f.tid] = {}; T.loadT(f.tid).then(() => standings(T.data.D)); }   // (ticks made on the finals' tab)
-    const m = location.hash.match(/^#tdp-tie=([\d-]+)$/);
-    if (m && T.ties) { const t = backupTie(D, m[1].split('-').map(Number)); if (t) { history.replaceState(history.state, '', location.pathname); T.ties.open(D, t); } }
+    if (!ready) return { ready: false, cell: () => '', bar: nc => `<tr><td colspan="${nc}" class="small">Finals check-in opens here once ${D.split ? 'every qualifying group is' : 'the qualifying is'} completed.</td></tr>` };
+    for (const f of D.finals) if (!T.tstate[f.tid]) { T.tstate[f.tid] = {}; T.loadT(f.tid).then(() => T.inpage.render()); }   // (ticks made on the finals' tab)
     const divs = F().plan(D), where = {};
     for (const x of divs) if (x.finals) for (const r of [...x.picks, ...x.backups]) if (!where[r.playerId]) where[r.playerId] = x;
     const job = T.jobs.get(), busy = !!(job && !job.done && !job.error);
-    let ins = [], outs = [];
-    for (const x of divs) if (x.finals) for (const [id, c] of Object.entries(pendOf(x.finals.tid))) (c.on ? ins : outs).push(nameOf(D, +id));
-    for (const tr of table.querySelectorAll('tbody tr')) {
-      const a = tr.querySelector('a[href*="/players/"]'), pid = a && +((a.getAttribute('href').match(/\/players\/(\d+)/) || [])[1]), x = pid && where[pid];
-      let box = tr.querySelector('[data-tdp=ck]');
-      if (!x) { if (box) box.remove(); continue; }
-      const f = x.finals, started = f.t && f.t.status !== 'planned', pend = pendOf(f.tid)[pid], p = x.inFinals[pid];
-      const want = pend ? pend.on : !!(p && (p.tournamentPlayer || {}).status === 'active');
-      if (!box) { box = document.createElement('input'); box.type = 'checkbox'; box.dataset.tdp = 'ck'; box.style.cssText = 'width:16px;height:16px;margin-right:8px;vertical-align:middle;accent-color:#4f46e5;cursor:pointer'; a.before(box); }
-      box.dataset.p = pid; box.dataset.div = x.i; box.dataset.f = f.tid;
-      if (box.checked !== want) box.checked = want;
-      const out = !!((T.tstate[f.tid] || {}).ckOut || {})[pid];   // (item 134: marked Not playing on the finals check-in)
-      box.disabled = !!(started || busy || out);
-      box.title = out ? 'Not playing (undo it on the finals check-in)' : started ? `${x.letter} Finals has started` : `${x.letter} Finals check-in${pend ? (pend.on ? ' - will check in' : ' - will take out') : ''}`;
-      box.style.outline = pend ? '2px solid #f59e0b' : '';
+    const active = (x, id) => { const p = x.inFinals[id]; return !!(p && (p.tournamentPlayer || {}).status === 'active'); };
+    const wantOf = (x, id) => { const pd = pendOf(x.finals.tid)[id]; return pd ? pd.on : active(x, id); };
+    // next backup(s) in line for spots opened by "Not playing"; backups tied for that spot
+    const next = new Set(), ties = [];
+    for (const x of divs) {
+      if (!x.finals) continue;
+      const outs = outOf(x.finals.tid), open = x.picks.filter(r => outs[r.playerId]).length; if (!open) continue;
+      const cand = x.backups.filter(r => !outs[r.playerId] && !wantOf(x, r.playerId));
+      cand.slice(0, open).forEach(r => next.add(r.playerId));
+      const pts = r => Number(r.points), last = cand[open - 1];
+      if (last && cand[open] && pts(cand[open]) === pts(last)) ties.push(cand.filter(r => pts(r) === pts(last)));
     }
-    const n = ins.length + outs.length;
-    T.inpage.block('tdp-ck-bar', card, 'before', `<div class="card" style="margin:0 0 12px"><div class="cb gap" style="flex-wrap:wrap;align-items:center"><span class="h">Finals check-in</span>
-      <span class="small flex1">${n ? `<b>${n} change${n === 1 ? '' : 's'}:</b> ${ins.length ? `check in ${ins.map(T.esc).join(', ')}` : ''}${ins.length && outs.length ? ' · ' : ''}${outs.length ? `take out ${outs.map(T.esc).join(', ')}` : ''}` : 'Tick the players who check in (box by their name), then Confirm. Same list as the finals\' Players tab.'}</span>
-      ${n ? `<button class="btn sm sec" data-ck="clear">Clear</button><button class="btn sm" data-ck="now" ${busy ? 'disabled' : ''}>Confirm</button>` : ''}</div></div>`, onStandBar);
+    const ins = [], outsL = [];
+    for (const x of divs) if (x.finals) for (const [id, c] of Object.entries(pendOf(x.finals.tid))) (c.on ? ins : outsL).push(nameOf(D, +id));
+    const n = ins.length + outsL.length;
+    return {
+      ready: true,
+      cell: r => {
+        const x = where[r.playerId]; if (!x) return '<td></td>';
+        const f = x.finals, started = f.t && f.t.status !== 'planned', id = r.playerId, a = `data-p="${id}" data-div="${x.i}" data-f="${f.tid}"`;
+        if (outOf(f.tid)[id]) return `<td style="white-space:nowrap"><span class="badge b-rose">Not playing</span> <button class="link small" data-ck="undo" ${a}>Undo</button></td>`;
+        const pend = pendOf(f.tid)[id], want = wantOf(x, id);
+        const st = pend ? `<span class="badge b-amber">${want ? 'Will check in' : 'Will take out'}</span>` : want ? '<span class="badge b-green">In</span>' : next.has(id) ? '<span class="badge b-indigo">Next</span>' : '';
+        return `<td style="white-space:nowrap"><input type="checkbox" data-ck="tick" ${a} ${want ? 'checked' : ''} ${started || busy ? 'disabled' : ''} title="${x.letter} Finals check-in"> ${st} ${started || busy ? '' : `<button class="link small" data-ck="out" ${a}>Not playing</button>`}</td>`;
+      },
+      bar: nc => `<tr><td colspan="${nc}"><div class="gap" style="flex-wrap:wrap;align-items:center"><b>Finals check-in</b><span class="small flex1">${n ? `<b>${n} change${n === 1 ? '' : 's'}:</b> ${ins.length ? `check in ${ins.map(T.esc).join(', ')}` : ''}${ins.length && outsL.length ? ' · ' : ''}${outsL.length ? `take out ${outsL.map(T.esc).join(', ')}` : ''}` : 'Tick who checks in, then Confirm - the same list as the finals\' Players tab.'}</span>
+        ${n ? `<button class="btn sm sec" data-ck="clear">Clear</button><button class="btn sm" data-ck="now" ${busy ? 'disabled' : ''}>Confirm</button>` : ''}</div>
+        ${ties.map(t => `<div class="callout warn" style="margin:6px 0 0">${t.map(r => T.esc(r.p.name)).join(', ')} are tied on ${Number(t[0].points)} points for the next spot. <button class="btn sm" data-ck="tie" data-ids="${t.map(r => r.playerId).join(',')}">Break tie</button></div>`).join('')}</td></tr>`,
+    };
   }
-  if (!T.isFrame) document.addEventListener('change', async e => {
-    const b = e.target; if (!b || !b.dataset || b.dataset.tdp !== 'ck') return;
-    const D = T.data.D, fid = +b.dataset.f, pid = +b.dataset.p, div = +b.dataset.div;
-    const x = F().plan(D).find(o => o.i === div), p = x && x.inFinals[pid], act = !!(p && (p.tournamentPlayer || {}).status === 'active');
-    const all = { ...pendOf(fid) };
-    if (act === b.checked) delete all[pid]; else all[pid] = { div, on: b.checked };
-    await T.saveT(fid, { ckPending: all });
-    standings(T.data.D);
-  }, true);
-  async function onStandBar(e) {
-    const a = e.target.closest && e.target.closest('[data-ck]'); if (!a || e.type !== 'click') return;
-    const D = T.data.D, fids = [...new Set((D.finals || []).map(f => f.tid))];
-    if (a.dataset.ck === 'clear') { for (const fid of fids) await T.saveT(fid, { ckPending: {} }); return standings(T.data.D); }
+  // the table's clicks and ticks (returns true when it was one of ours)
+  function ckEvent(e) {
+    const el = e.target, a = el.closest && el.closest('[data-ck]'); if (!a) return false;
+    const k = a.dataset.ck;
+    if (k === 'tick' && e.type !== 'change') return true;
+    if (k !== 'tick' && e.type !== 'click') return true;
+    (async () => {
+      const D = T.data.D, fid = +a.dataset.f, id = +a.dataset.p, div = +a.dataset.div;
+      const x = a.dataset.div != null ? F().plan(D).find(o => o.i === div) : null, p = x && x.inFinals[id], st = p && (p.tournamentPlayer || {}).status;
+      if (k === 'tick') { const all = { ...pendOf(fid) }; if ((st === 'active') === a.checked) delete all[id]; else all[id] = { div, on: a.checked }; await T.saveT(fid, { ckPending: all }); }
+      if (k === 'out' || k === 'undo') {
+        const outs = { ...outOf(fid) }, pend = { ...pendOf(fid) };
+        if (k === 'out') { outs[id] = true; if (st === 'active') pend[id] = { div, on: false }; else delete pend[id]; }
+        else { delete outs[id]; if (pend[id]) delete pend[id]; else if (st === 'inactive') pend[id] = { div, on: true }; }
+        await T.saveT(fid, { ckOut: outs, ckPending: pend });
+      }
+      if (k === 'tie') { const t = backupTie(D, a.dataset.ids.split(',').map(Number)); if (t) T.ties.open(D, t); return; }
+      if (k === 'clear') for (const f of D.finals) await T.saveT(f.tid, { ckPending: {} });
+      if (k === 'now') await confirmStand(D);
+      T.inpage.render();
+    })();
+    return true;
+  }
+  async function confirmStand(D) {
+    const fids = [...new Set((D.finals || []).map(f => f.tid))];
     const changes = []; for (const fid of fids) for (const [id, c] of Object.entries(pendOf(fid))) changes.push([+id, c]);
     if (!changes.length) return;
     for (const fid of fids) await T.saveT(fid, { ckPending: {} });
     const steps = await buildSteps(D, changes);
-    if (!steps.length) return standings(T.data.D);
+    if (!steps.length) return;
     steps.push({ tid: D.tid, page: 'standings', op: 'noop', label: 'Back to the Standings tab' });
     try { await T.jobs.start('Finals check-in', steps); }
     catch (err) { T.panel.say(err.message, 'err'); const by = {}; for (const [id, c] of changes) { const f = F().plan(D).find(o => o.i === c.div); if (f && f.finals) (by[f.finals.tid] = by[f.finals.tid] || {})[id] = c; } for (const [fid, m] of Object.entries(by)) await T.saveT(+fid, { ckPending: m }); }
-    standings(T.data.D);
+  }
+  // the Standings tab: open a backup tie from the address (split: Break tie on the finals' check-in sends you here)
+  function standings(D) {
+    if (T.isFrame || T.routePage() !== 'standings' || !D || !D.standings || !D.standings.length) return;
+    document.querySelectorAll('[data-tdp=ck]').forEach(e => e.remove()); T.inpage.block('tdp-ck-bar', null);   // (0.33.0's boxes on Match Play's table)
+    const m = location.hash.match(/^#tdp-tie=([\d-]+)$/);
+    if (m && T.ties) { const t = backupTie(D, m[1].split('-').map(Number)); if (t) { history.replaceState(history.state, '', location.pathname); T.ties.open(D, t); } }
   }
 
-  return { render, standings };
+  return { render, standings, ckModel, ckEvent };
 })();

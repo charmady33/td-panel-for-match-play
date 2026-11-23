@@ -91,7 +91,14 @@ TDP.jobs = (() => {
 
   const ops = {
     async labels(a) { const P = counter(a.groups.length); for (const g of a.groups) { P.to(P.done, `${g.labels.join(', ') || 'no label'} · ${g.ids.length} player${g.ids.length === 1 ? '' : 's'}`); await T.mp.setLabels(g.ids, g.labels, g.color || a.color); P.tick(`${g.ids.length} player${g.ids.length === 1 ? '' : 's'} labelled`); } },
-    async addPlayers(a) { await T.mp.addFromQualifying(a.ids); },
+    async addPlayers(a) {
+      // split qualifying finals (not linked in Match Play): by name from your players list - item 137
+      if (T.data.D.split && !(await T.waitFor(() => T.findBtn(document.querySelector('main') || document, 'Add from qualifying'), 3000))) {
+        const pm = T.data.playerMap(T.data.D.qual || {}), names = a.ids.map(id => (pm[id] || {}).name).filter(Boolean);
+        const n = await T.mp.addExisting(names, note); return `${n} added`;
+      }
+      await T.mp.addFromQualifying(a.ids);
+    },
     async deactivate(a) { await T.mp.bulk(a.ids, 'Deactivate'); },
     async activate(a) { await T.mp.bulk(a.ids, 'Activate'); },
     async seeds(a) { await T.mp.setSeeds(a.names); },
@@ -147,7 +154,7 @@ TDP.jobs = (() => {
       const id = await T.mp.createTournament(a);
       const k = 'split:build:' + a.key, b = await T.store.get(k, { groups: [], finals: null, names: {} });
       if (a.role === 'finals') b.finals = id; else b.groups.push(id);
-      b.names[id] = a.short || a.name;
+      b.names[id] = a.short || a.name; b.full = { ...(b.full || {}), [id]: a.name };
       await T.store.set(k, b);
       const more = [];
       if (a.role === 'finals' && a.size) more.push({ tid: id, page: 'overview', op: 'bracketSize', args: { size: a.size }, label: `${a.short || a.name}: Bracket size ${a.size}` });   // (item 131: cutoff × groups)
@@ -200,7 +207,8 @@ TDP.jobs = (() => {
       await T.split.link(b.groups, b.finals, b.names);
       await T.store.del(k);
       // item 129: Match Play's own Linked arenas between the groups (never on the same machine at once)
-      if (a.full) { const more = b.groups.slice(0, -1).map((g, i) => ({ tid: g, page: 'overview', op: 'linkArenas', args: { names: b.groups.slice(i + 1).map(x => a.full[x] || a.full[b.names[x]] || b.names[x]) }, label: `${b.names[g]}: linking arenas with the other group${b.groups.length > 2 ? 's' : ''}` }));
+      // (item 139: the finals too - so any computer can tell they belong together)
+      if (a.full) { const full = x => (a.full || {})[x] || (a.full || {})[b.names[x]] || (b.full || {})[x] || b.names[x]; const more = b.groups.map((g, i) => ({ tid: g, page: 'overview', op: 'linkArenas', args: { names: [...b.groups.slice(i + 1), b.finals].map(full) }, label: `${b.names[g]}: Linked arenas with the other group${b.groups.length > 2 ? 's' : ''} and the finals` }));
         if (more.length) { job.steps.splice(job.i + 1, 0, ...more); await save(); } }
       return `${b.groups.length} groups linked to the finals`;
     },

@@ -2,6 +2,13 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.34.0 - 2026-11-23
+- Finals check-in: the seed and group stay on one line (S1 · Early) (item 135).
+- Qualifying Standings tab: finals check-in is in the "Finals standings (eligibility applied)" table - a box, the status, Not playing / Undo, Confirm, and Break tie for backups tied for the next spot (item 136).
+- Split qualifying: checking players in to a finals that Match Play doesn't link (no "Add from qualifying") adds them from Add players → Existing players by name; a missing or doubled name stops with who to add by hand (item 137).
+- "Split qualifying" row under Config on every group's and finals' Overview: shows the groups and the finals, with Set up… / Change… (groups by ID or link, short names, order, an existing finals or Create the finals) and Unlink (item 138).
+- Events built without the extension: when Match Play already ties tournaments together (Linked arenas, a playoffs link, same-day names like "… - Early Group" / "… - Late Group" / "… - Finals"), the row says "Looks like split qualifying" with Use this / Edit… / Not split. Linking also adds them to Match Play's Linked arenas, so it shows on any computer (item 139).
+
 ## 0.33.0 - 2026-11-23
 - Automatic options take turns: one at a time, each counted as done only once its task has really started; if a task is already running they wait and try again when it ends - no more red "Another task is still running" popups, and nothing is skipped (assign banks, random results, round redo, games on/off in other events, new players' labels, split groups staying matched). A task also can't start while another Match Play tab is running one (item 130).
 - Split qualifying: the finals' Bracket size is set to cutoff × groups (e.g. 16 + 16 = 32), and follows the groups' cutoff line (item 131).

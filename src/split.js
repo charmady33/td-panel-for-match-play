@@ -86,35 +86,140 @@ TDP.split = (() => {
     T.inpage.block('tdp-split-warn', ovList.length ? card : null, 'before', `<div class="callout warn" style="margin:0 0 12px">Split qualifying - one group per player: ${ovList.map(x => `<b>${T.esc(x.name)}</b> is in ${x.g.map(T.esc).join(' and ')}`).join('; ')}. Remove them from one group.</div>`);
   }
 
-  // ---------- a finals' Overview: "Qualifying groups" - link groups made another way (item 116) ----------
+  // ---------- items 138, 139: "Split qualifying" under Config on the Overview (every group and the finals) ----------
+  // linked: the groups and the finals (links); not linked: "Not split" + Set up…, or - when Match Play already ties some
+  // tournaments together (Linked arenas, a playoffs link, same-day names) - "Looks like split qualifying" + Use this
   const FIN = ['group_bracket', 'bracket', 'double_bracket', 'golf_bracket', 'bowling', 'ladder', 'amazingrace'];
+  const FORMATS = [['group_bracket', 'Group elimination bracket'], ['bracket', 'Single elimination bracket'], ['double_bracket', 'Double elimination bracket'], ['golf_bracket', 'Pingolf elimination bracket'], ['bowling', 'Pinbowling finals'], ['ladder', 'Ladder elimination bracket'], ['amazingrace', 'Amazing Race'], ['group_matchplay', 'Group match play']];
+  const short = n => String(n || '').replace(/\s*group$/i, '');
+  const prefixOf = n => { const m = String(n || '').match(/^(.*?)\s+[-–]\s+/); return m ? m[1].trim() : null; };
+  const suffixOf = n => { const m = String(n || '').match(/^.*?\s+[-–]\s+(.+)$/); return m ? m[1].trim() : String(n || ''); };
+  const day = t => String((t && (t.startLocal || t.startUtc)) || '').slice(0, 10);
+  let sug = { tid: null, at: 0, v: null, busy: false };
+  async function suggest(D) {
+    const ids = new Set([D.tid]);
+    for (const l of D.t.linkedTournaments || []) if (/arena|playoff|qualifying/.test(l.linkType || '')) ids.add(l.tournamentId);
+    const pre = prefixOf(D.t.name);
+    if (pre) {   // your tournaments the same day whose names start the same ("Carpool test - Early Group" / "- Late Group" / "- A Finals")
+      const me = D.me || T.data.unwrap(await T.api.get('/users/profile', 3600e3));
+      const list = me && me.userId ? T.data.arr(await T.api.get(`/tournaments?owner=${me.userId}&limit=100`, 120e3)) : [];
+      for (const t of list) if (prefixOf(t.name) === pre && day(t) === day(D.t)) ids.add(t.tournamentId);
+    }
+    const ts = []; for (const id of ids) { const t = id === D.tid ? D.t : await T.data.loadTournament(id, 120e3).catch(() => null); if (t) ts.push(t); }
+    const groups = ts.filter(t => !FIN.includes(t.type)).sort((a, b) => String(a.startUtc || '').localeCompare(String(b.startUtc || '')) || a.tournamentId - b.tournamentId);
+    const fins = ts.filter(t => FIN.includes(t.type));
+    if (groups.length < 2 || fins.length !== 1) return null;
+    const names = {}; groups.forEach(t => { names[t.tournamentId] = suffixOf(t.name); }); names[fins[0].tournamentId] = suffixOf(fins[0].name);
+    return { groups: groups.map(t => t.tournamentId), finals: fins[0].tournamentId, names, sig: [...groups.map(t => t.tournamentId), fins[0].tournamentId].join(',') };
+  }
+  const link_ = (s, id) => `<a href="/tournaments/${id}" class="link">${T.esc(nameOf(s, id, null))}</a> <span class="small">#${id}</span>`;
   function setting(D) {
-    const main = document.querySelector('main'), h1 = main && main.querySelector('h1');
-    const qualLinked = (D.t.linkedTournaments || []).some(l => l.linkType === 'qualifying');
-    const on = h1 && D.isTD && T.routePage() === 'overview' && !String(D.t.status).match(/completed/) && (D.split ? D.split.finals === D.tid : FIN.includes(D.t.type) && !qualLinked);
-    let anchor = h1; while (anchor && anchor.parentElement && anchor.parentElement !== main) anchor = anchor.parentElement;
-    if (!on || !anchor) { T.inpage.block('tdp-split-set', null); return; }
-    const s = D.split;
-    T.inpage.block('tdp-split-set', anchor, 'after', s
-      ? `<div class="card" style="margin:12px 0"><div class="cb gap" style="flex-wrap:wrap;align-items:center"><span class="h">Split qualifying</span><span class="small flex1">This finals is fed by ${s.groups.map(g => `<b>${T.esc(nameOf(s, g, null))}</b> (#${g})`).join(' + ')}: seeds alternate between the groups.</span><button class="btn sm sec" data-sp="unlink">Unlink</button></div></div>`
-      : `<div class="card" style="margin:12px 0"><div class="cb gap" style="flex-wrap:wrap;align-items:center"><span class="h">Split qualifying?</span>
-        <input type="text" data-sp="ids" placeholder="Qualifying groups: IDs or links, in order (e.g. 266106, 266107)" style="flex:2;min-width:240px">
-        <input type="text" data-sp="names" placeholder="Names (e.g. Early Group, Late Group)" style="flex:1;min-width:180px">
-        <button class="btn sm" data-sp="save">Link groups</button></div></div>`, onSet);
+    const main = document.querySelector('main');
+    const dl = main && [...main.querySelectorAll('dl')].find(x => [...x.querySelectorAll('dt')].some(dt => /^(Linked arenas|Arena assignment)$/.test(T.txt(dt))));
+    const on = dl && D.isTD && T.routePage() === 'overview';
+    if (!on) { T.inpage.block('tdp-split-set', null); return; }
+    const s = D.split, st = T.tstate[D.tid] || {};
+    if (!s && sug.tid !== D.tid && !sug.busy) { sug = { tid: D.tid, at: Date.now(), v: null, busy: true }; suggest(D).then(v => { sug.v = v; sug.busy = false; setting(T.data.D); }).catch(() => { sug.busy = false; }); }
+    const v = !s && sug.tid === D.tid && sug.v && st.splitNo !== sug.v.sig ? sug.v : null;
+    const val = s ? `${s.groups.map(g => link_(s, g)).join(' · ')} → ${link_(s, s.finals)} <button class="btn sm sec" data-sp="edit">Change…</button>`
+      : v ? `<span class="badge b-indigo">Looks like split qualifying</span> ${v.groups.map(g => link_(v, g)).join(' · ')} → ${link_(v, v.finals)}
+        <button class="btn sm" data-sp="use">Use this</button><button class="btn sm sec" data-sp="edit">Edit…</button><button class="btn sm sec" data-sp="no">Not split</button>`
+      : `Not split <button class="btn sm sec" data-sp="edit">Set up…</button>`;
+    T.inpage.block('tdp-split-set', dl, 'after', `<div style="display:grid;grid-template-columns:1fr 2fr;gap:16px;border-top:1px solid var(--line);padding:12px 0;font-size:14px">
+      <div style="font-weight:500;color:var(--soft)">Split qualifying</div><div class="gap" style="flex-wrap:wrap;align-items:center">${val}</div></div>`, onSet);
   }
   async function onSet(e) {
     const b = e.target.closest && e.target.closest('[data-sp]'); if (!b || e.type !== 'click') return;
-    const D = T.data.D, box = b.closest('.card');
-    if (b.dataset.sp === 'unlink') { if (!confirm('Unlink the qualifying groups from this finals?')) return; await unlink(D.tid); return T.data.refresh(true); }
-    if (b.dataset.sp !== 'save') return;
-    const ids = [...new Set(((box.querySelector('[data-sp=ids]') || {}).value || '').match(/\d{4,}/g) || [])].map(Number).filter(x => x !== D.tid);
-    if (ids.length < 2) return T.panel.say('Enter at least two qualifying groups (their IDs or links).', 'err');
-    const nm = ((box.querySelector('[data-sp=names]') || {}).value || '').split(',').map(x => x.trim()).filter(Boolean), names = {};
-    for (const [i, g] of ids.entries()) { const t = await T.data.loadTournament(g, 0).catch(() => null); if (!t) return T.panel.say(`Tournament #${g} not found.`, 'err'); names[g] = nm[i] || t.name; }
-    names[D.tid] = 'Finals';
-    await link(ids, D.tid, names);
-    T.panel.say('Qualifying groups linked: check-in and seeds now use every group.');
-    T.data.refresh(true);
+    const D = T.data.D;
+    if (b.dataset.sp === 'no') { await T.saveT(D.tid, { splitNo: sug.v && sug.v.sig }); return setting(D); }
+    if (b.dataset.sp === 'use' && sug.v) return save(D, sug.v.groups, { existing: sug.v.finals }, sug.v.names);
+    if (b.dataset.sp === 'edit') return openWin(D);
+  }
+  // the Set up / Change window
+  let win = null, wst = null;
+  function openWin(D) {
+    const s = D.split || (sug.tid === D.tid && sug.v) || null;
+    wst = s ? { rows: s.groups.map(g => ({ id: String(g), name: short(nameOf(s, g, null)), t: null })), fin: 'existing', finId: String(s.finals), format: 'group_bracket', fname: 'Finals' }
+      : { rows: [{ id: String(D.tid), name: short(suffixOf(D.t.name)) || 'Group 1', t: D.t }, { id: '', name: 'Group 2', t: null }], fin: FIN.includes(D.t.type) ? 'existing' : 'create', finId: FIN.includes(D.t.type) ? String(D.tid) : '', format: 'group_bracket', fname: 'Finals' };
+    if (FIN.includes(D.t.type) && !s) wst.rows = [{ id: '', name: 'Early', t: null }, { id: '', name: 'Late', t: null }];
+    if (!win) { win = document.createElement('div'); win.id = 'tdp-split-win'; win.attachShadow({ mode: 'open' }); win.shadowRoot.addEventListener('click', onWin); win.shadowRoot.addEventListener('change', onWin); document.documentElement.appendChild(win); }
+    drawWin(); lookups();
+  }
+  const idOf = v => { const m = String(v || '').match(/(\d+)/); return m ? +m[1] : null; };
+  async function lookups() { for (const r of wst.rows) { const id = idOf(r.id); if (id && (!r.t || r.t.tournamentId !== id)) { r.t = await T.data.loadTournament(id, 60e3).catch(() => null); drawWin(); } } }
+  function drawWin(msg) {
+    if (!win || !wst) return;
+    const D = T.data.D, W = wst;
+    const rows = W.rows.map((r, i) => `<tr><td class="small">${i + 1}</td><td><input type="text" data-w="id" data-i="${i}" value="${T.esc(r.id)}" placeholder="Match Play ID or link"><div class="small">${r.t ? T.esc(r.t.name) : idOf(r.id) ? 'looking it up…' : ''}</div></td>
+      <td><input type="text" data-w="name" data-i="${i}" value="${T.esc(r.name)}" style="width:110px"></td>
+      <td style="white-space:nowrap"><button class="btn sm sec" data-w="up" data-i="${i}" ${i ? '' : 'disabled'}>↑</button><button class="btn sm sec" data-w="down" data-i="${i}" ${i < W.rows.length - 1 ? '' : 'disabled'}>↓</button>${W.rows.length > 2 ? `<button class="btn sm sec" data-w="rm" data-i="${i}">✕</button>` : ''}</td></tr>`).join('');
+    win.shadowRoot.innerHTML = `<style>${T.panel.CSS}:host{all:initial}.wrap{position:fixed;inset:0;width:auto;z-index:2147482500}.ov{position:fixed;inset:0;background:rgba(17,24,39,.45);display:flex;align-items:flex-start;justify-content:center;padding-top:8vh}.dlg{background:var(--card);border-radius:10px;width:620px;max-width:94vw;max-height:84vh;overflow:auto;box-shadow:0 20px 45px rgba(0,0,0,.25)}.dh{padding:14px 16px;font-weight:600;border-bottom:1px solid var(--line)}.db{padding:14px 16px}.df{padding:12px 16px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end}</style>
+      <div class="wrap${T.isDark() ? ' dark' : ''}"><div class="ov"><div class="dlg"><div class="dh">Split qualifying</div><div class="db">
+      ${msg ? `<div class="callout ${msg.kind || ''}">${msg.text}</div>` : ''}
+      <div class="lab">Qualifying groups <span class="small">(in order - seeds alternate starting with the group whose 1st place has the most points)</span></div>
+      <table class="mb"><tr><th></th><th>Tournament</th><th>Short name</th><th></th></tr>${rows}</table>
+      <button class="btn sm sec" data-w="add">+ Add another group</button>
+      <div class="lab mt">Finals</div>
+      <label class="gap"><input type="radio" name="fin" data-w="fin" value="existing" ${W.fin === 'existing' ? 'checked' : ''}> Existing finals <input type="text" data-w="finId" value="${T.esc(W.finId)}" placeholder="Match Play ID or link" style="max-width:220px"></label>
+      <label class="gap mt"><input type="radio" name="fin" data-w="fin" value="create" ${W.fin === 'create' ? 'checked' : ''}> Create the finals <select data-w="format" style="max-width:240px">${FORMATS.map(([k, n]) => `<option value="${k}"${W.format === k ? ' selected' : ''}>${n}</option>`).join('')}</select> <input type="text" data-w="fname" value="${T.esc(W.fname)}" style="max-width:140px"></label>
+      </div><div class="df">${D.split ? '<button class="btn sec" data-w="unlink" style="margin-right:auto">Unlink</button>' : ''}<button class="btn sec" data-w="cancel">Cancel</button><button class="btn" data-w="save">Save</button></div></div></div></div>`;
+  }
+  async function onWin(e) {
+    const el = e.target, k = el.dataset && el.dataset.w; if (!k || !wst) return;
+    const i = +el.dataset.i, R = wst.rows;
+    if (e.type === 'change') {
+      if (k === 'id') { R[i].id = el.value.trim(); R[i].t = null; drawWin(); lookups(); }
+      if (k === 'name') R[i].name = el.value.trim();
+      if (k === 'finId') wst.finId = el.value.trim();
+      if (k === 'fin') { wst.fin = el.value; drawWin(); }
+      if (k === 'format') wst.format = el.value;
+      if (k === 'fname') wst.fname = el.value.trim() || 'Finals';
+      return;
+    }
+    if (k === 'add') { R.push({ id: '', name: `Group ${R.length + 1}`, t: null }); return drawWin(); }
+    if (k === 'rm') { R.splice(i, 1); return drawWin(); }
+    if (k === 'up' || k === 'down') { const j = k === 'up' ? i - 1 : i + 1; [R[i], R[j]] = [R[j], R[i]]; return drawWin(); }
+    if (k === 'cancel') { win.remove(); win = null; return; }
+    if (k === 'unlink') { if (!confirm('Unlink these groups and the finals? (Match Play\'s Linked arenas stay - remove them on the Overview if you like.)')) return; await unlink(T.data.D.tid); win.remove(); win = null; return T.data.refresh(true); }
+    if (k === 'save') {
+      const D = T.data.D, ids = R.map(r => idOf(r.id)), fid = wst.fin === 'existing' ? idOf(wst.finId) : null;
+      if (ids.some(x => !x) || new Set(ids).size !== ids.length || ids.length < 2) return drawWin({ kind: 'err', text: 'Enter at least two different qualifying groups (Match Play IDs or links).' });
+      if (wst.fin === 'existing' && !fid) return drawWin({ kind: 'err', text: 'Enter the finals\' Match Play ID, or pick Create the finals.' });
+      if (fid && ids.includes(fid)) return drawWin({ kind: 'err', text: 'A group can\'t also be the finals.' });
+      const me = D.me && D.me.userId;
+      for (const [k2, id] of [...ids.map(x => ['g', x]), ...(fid ? [['f', fid]] : [])]) {
+        const t = await T.data.loadTournament(id, 0).catch(() => null);
+        if (!t) return drawWin({ kind: 'err', text: `Tournament #${id} wasn't found.` });
+        if (me && t.organizerId !== me && !(t.managers || []).some(m => m === me || (m && m.userId === me))) return drawWin({ kind: 'err', text: `${T.esc(t.name)} isn't one of your tournaments.` });
+        if (k2 === 'g' && FIN.includes(t.type)) return drawWin({ kind: 'warn', text: `${T.esc(t.name)} is a ${T.esc(t.type)} - a finals format. Use it as the finals instead?` });
+      }
+      const names = {}; R.forEach((r, n) => { names[ids[n]] = r.name || `Group ${n + 1}`; });
+      win.remove(); win = null;
+      return save(D, ids, wst.fin === 'existing' ? { existing: fid } : { create: { format: wst.format, name: wst.fname } }, names);
+    }
+  }
+  // link them (and Match Play's Linked arenas, so any computer can see they belong together - item 139)
+  async function save(D, ids, fin, names) {
+    if (fin.existing) {
+      names[fin.existing] = names[fin.existing] || 'Finals';
+      await link(ids, fin.existing, names);
+      const ov = await overlap(T.data.D).catch(() => []);
+      T.panel.say(`Split qualifying linked${ov.length ? ` - note: ${ov.map(x => x.name).join(', ')} ${ov.length === 1 ? 'is' : 'are'} in more than one group` : ''}.`, ov.length ? 'err' : undefined);
+      const fulls = {}; for (const id of [...ids, fin.existing]) { const t = await T.data.loadTournament(id, 60e3).catch(() => null); if (t) fulls[id] = t.name; }
+      const steps = ids.map((g, i) => ({ tid: g, page: 'overview', op: 'linkArenas', args: { names: [...ids.slice(i + 1), fin.existing].map(x => fulls[x]).filter(Boolean) }, label: `${names[g]}: Linked arenas` }));
+      try { await T.jobs.start('Linking the groups in Match Play', steps); } catch (e) { /* busy: the link itself is saved */ }
+      return T.data.refresh(true);
+    }
+    // create the finals first (Match Play's Create new tournament), then link
+    const t0 = await T.data.loadTournament(ids[0], 60e3), key = 'x' + Date.now(), cut = +(((t0 && t0.playoffsCutoffs) || [])[0] || {}).value || 0;
+    const base = prefixOf(t0 && t0.name) || (t0 && t0.name) || 'Finals', fname = `${base} - ${fin.create.name}`;
+    await T.store.set('split:build:' + key, { groups: ids, finals: null, names });
+    const full = {}; for (const id of ids) { const t = await T.data.loadTournament(id, 60e3).catch(() => null); if (t) full[id] = t.name; }
+    try {
+      await T.jobs.start('Creating the finals', [
+        { tid: ids[0], page: 'new', op: 'createTournament', args: { key, role: 'finals', name: fname, short: fin.create.name, format: fin.create.format, date: day(t0), time: String((t0 && t0.startLocal) || '').slice(11, 16), test: !!(t0 && t0.test), size: cut ? cut * ids.length : null }, label: `Creating ${fname}` },
+        { tid: ids[0], page: 'overview', op: 'splitLink', args: { key, full: { ...full } }, label: 'Linking the groups to the finals' }]);
+    } catch (e) { T.panel.say(e.message || String(e), 'err'); }
   }
 
   // ---------- item 128: the groups stay matched - change one, the others follow (automatically, any group, always) ----------

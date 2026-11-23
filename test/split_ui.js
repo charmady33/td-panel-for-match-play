@@ -29,9 +29,9 @@ const st = id => S[id].map(([playerId, position, points]) => ({ playerId, positi
   const HTML = () => `<!doctype html><html><head><meta charset=utf-8></head><body><main style="padding:24px 40px"><a href="/tournaments/x/edit">Edit</a><h1>t</h1><div>x</div>
     <div><nav><a href="${path0.replace(/\/(players|standings)$/, '')}">Overview</a><a href="${path0.replace(/\/(players|standings)$/, '')}/players">Players</a></nav></div>
     <div class="mb-2"><button>Add players</button></div>
-    <div class="rounded shadow"><table><thead><tr><th>#</th><th>Name</th><th>Points</th><th>Games</th></tr></thead><tbody>
+    <div class="flex flex-col"><div class="rounded shadow"><table><thead><tr><th>#</th><th>Name</th><th>Points</th><th>Games</th></tr></thead><tbody>
     ${(path0.startsWith('/tournaments/501') ? st(501) : []).sort((a, b) => a.position - b.position).map(r => `<tr><td>${r.position}</td><td><a href="/tournaments/501/players/${r.playerId}">${early.find(p => p.playerId === r.playerId).name}</a></td><td>${r.points}</td><td>12</td></tr>`).join('')}
-    </tbody></table></div></main></body></html>`;
+    </tbody></table></div></div></main></body></html>`;
   await page.route('https://app.matchplay.events/**', route => route.fulfill({ status: 200, contentType: 'text/html', body: HTML() }));
   // the set, as the Create page / "Link groups" saves it
   const split = { groups: [501, 502], finals: 503, names: { 501: 'Early Group', 502: 'Late Group', 503: 'Finals' } };
@@ -72,12 +72,18 @@ const st = id => S[id].map(([playerId, position, points]) => ({ playerId, positi
   await page.evaluate(s => { localStorage.setItem('tdp:settings', JSON.stringify({ token: 't' })); for (const id of [501, 502, 503]) localStorage.setItem('tdp:t:' + id, JSON.stringify({ split: s })); }, split);
   await page.addScriptTag({ content: bundle }); await page.waitForTimeout(6000);
   await page.evaluate(() => { window.__jobs = []; TDP.jobs.start = async (t, s) => { window.__jobs.push({ t, s }); }; });
-  const boxes = await page.evaluate(() => document.querySelectorAll('main table [data-tdp=ck]').length);
-  ok(boxes === 5, '117 boxes on the Standings rows (3 qualifiers + 2 backups): ' + boxes);
-  await page.evaluate(async () => { const c = document.querySelector('main table [data-tdp=ck]'); c.click(); await new Promise(x => setTimeout(x, 600)); });
-  const bar = await page.evaluate(() => { const h = document.getElementById('tdp-ck-bar'); return h ? h.shadowRoot.textContent.replace(/\s+/g, ' ').replace(/.*Finals check-in/, 'Finals check-in').slice(0, 120) : null; });
-  ok(/1 change: check in E1/.test(bar || ''), '117 bar: ' + bar);
-  await page.evaluate(async () => { document.getElementById('tdp-ck-bar').shadowRoot.querySelector('[data-ck=now]').click(); await new Promise(x => setTimeout(x, 1500)); });
+  const el = () => document.getElementById('tdp-elig').shadowRoot;
+  const boxes = await page.evaluate(() => { const h = document.getElementById('tdp-elig'); return h ? h.shadowRoot.querySelectorAll('[data-ck=tick]').length : -1; });
+  ok(boxes === 5, '136 check-in boxes in the Finals standings table (3 qualifiers + 2 backups): ' + boxes);
+  await page.evaluate(async () => { const c = document.getElementById('tdp-elig').shadowRoot.querySelector('[data-ck=tick]'); c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(x => setTimeout(x, 700)); });
+  const bar = await page.evaluate(() => document.getElementById('tdp-elig').shadowRoot.textContent.replace(/\s+/g, ' ').match(/Finals check-in.{0,80}/)[0]);
+  ok(/1 change: check in E1/.test(bar || ''), '136 bar in the table: ' + bar);
+  // Not playing (E3, a qualifier) -> E4 Next; Undo
+  const np = await page.evaluate(async () => { const r = document.getElementById('tdp-elig').shadowRoot; [...r.querySelectorAll('[data-ck=out]')].find(b => b.closest('tr').textContent.includes('E3')).click(); await new Promise(x => setTimeout(x, 700));
+    const rows = [...document.getElementById('tdp-elig').shadowRoot.querySelectorAll('tr')].map(t => t.textContent.replace(/\s+/g, ' ')); return { out: rows.some(x => /E3.*Not playing.*Undo/.test(x)), next: rows.filter(x => /Next/.test(x) && !/Finals/.test(x)).map(x => (x.match(/E\d/) || [''])[0]) }; });
+  ok(np.out && np.next.join() === 'E4', '136 Not playing in the table -> E4 next: ' + JSON.stringify(np));
+  await page.evaluate(async () => { document.getElementById('tdp-elig').shadowRoot.querySelector('[data-ck=undo]').click(); await new Promise(x => setTimeout(x, 700)); });
+  await page.evaluate(async () => { document.getElementById('tdp-elig').shadowRoot.querySelector('[data-ck=now]').click(); await new Promise(x => setTimeout(x, 1500)); });
   const job2 = await page.evaluate(() => JSON.stringify((window.__jobs[0] || {}).s && window.__jobs[0].s.map(x => x.tid + ':' + x.op)));
   ok(/503:addPlayers/.test(job2 || '') && /501:noop/.test(job2 || ''), '117 Confirm from Standings: ' + job2);
   // 116: player in two groups -> warning on a group's Players tab

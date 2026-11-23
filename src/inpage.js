@@ -54,6 +54,8 @@ TDP.inpage = (() => {
 
   // ---------- Standings tab: Matchplay's standings on the left, finals standings (eligibility applied) on the right ----------
   function eligTable(D) {
+    // item 136: finals check-in in this table (a box, the status, Not playing) once the qualifying is done
+    const CK = T.embed && T.embed.ckModel ? T.embed.ckModel(D) : null, NC = CK && CK.ready ? 5 : 4;
     const divs = T.finals.plan(D), ranks = T.finals.ranksOf(D), rows = T.finals.order(D);
     const ties = qualTies(D), tieOf = new Map(); ties.forEach(t => t.players.forEach(r => { if (!tieOf.has(r.playerId)) tieOf.set(r.playerId, t); }));
     const otherOf = new Map(); (ties.other || []).forEach(o => o.players.forEach(r => otherOf.set(r.playerId, o)));
@@ -77,18 +79,18 @@ TDP.inpage = (() => {
     const tseed = (x, r) => { const t = tieOf.get(r.playerId); if (!t || (t.sitOut || []).includes(r.playerId)) return null; const mem = new Set(t.players.map(q => q.playerId)); const f = x.picks.findIndex(p => mem.has(p.playerId)); return f >= 0 ? `${x.letter}${f + 1}-T` : null; };
     const shown = new Set();   // each player is listed once: in the first division that has them (their tie decides the rest)
     const dec = T.ties.decimals(D);
-    const line = (r, seed, note) => `<tr${rowStyle(r)}><td class="small num">${seed}</td><td>${T.esc(r.p.name)}${note ? ` <span class="small">${note}</span>` : ''}${tag(r)}</td><td class="num small">${T.ord(r.position)}</td><td class="num small"${dec.get(r.playerId) ? ` title="${T.esc(dec.get(r.playerId).title)}"` : ''}>${dec.get(r.playerId) ? dec.get(r.playerId).pts : Math.round(Number(r.points) * 100) / 100}</td></tr>`;
-    let h = `<div class="card"><div class="ch"><span class="h">Finals standings (eligibility applied)</span></div><table><tr><th>Seed</th><th>Player</th><th class="num">MP pos</th><th class="num">Pts</th></tr>`;
+    const line = (r, seed, note) => `<tr${rowStyle(r)}><td class="small num">${seed}</td><td>${T.esc(r.p.name)}${note ? ` <span class="small">${note}</span>` : ''}${tag(r)}</td><td class="num small">${T.ord(r.position)}</td><td class="num small"${dec.get(r.playerId) ? ` title="${T.esc(dec.get(r.playerId).title)}"` : ''}>${dec.get(r.playerId) ? dec.get(r.playerId).pts : Math.round(Number(r.points) * 100) / 100}</td>${NC === 5 ? CK.cell(r) : ''}</tr>`;
+    let h = `<div class="card"><div class="ch"><span class="h">Finals standings (eligibility applied)</span></div><table><tr><th>Seed</th><th>Player</th><th class="num">MP pos</th><th class="num">Pts</th>${NC === 5 ? '<th>Check-in</th>' : ''}</tr>${CK ? CK.bar(NC) : ''}`;
     for (const x of divs) {
       const c = T.panel.cutColor(x.color);
       // a cut-off tie above that can still move this list: its losers drop in here (when they're eligible)
       const deps = above.filter(s => s.tie.playing.some(r => !T.finals.ineligible(r.p, x, ranks)));
       const depIds = new Set(deps.flatMap(s => s.tie.playing.map(r => r.playerId)));
-      h += `<tr><td colspan="4" style="background:${c[0]};color:${c[1]};font-weight:600;font-size:12px;border-left:4px solid ${c[2]}">${x.letter} FINALS · ${x.size} players${x.i ? ` · ${x.letter}-eligible only${x.cutoff ? ` (IFPA rank above ${x.cutoff})` : ''}` : ''}</td></tr>`;
-      if (deps.length) h += `<tr><td colspan="4" class="small tint-amber">May change: depends on the ${deps.map(s => `${s.letter} cut-off tie (${T.esc(s.tie.playing.map(r => nm(r.playerId)).join(', '))})`).join(' and the ')}</td></tr>`;
+      h += `<tr><td colspan="${NC}" style="background:${c[0]};color:${c[1]};font-weight:600;font-size:12px;border-left:4px solid ${c[2]}">${x.letter} FINALS · ${x.size} players${x.i ? ` · ${x.letter}-eligible only${x.cutoff ? ` (IFPA rank above ${x.cutoff})` : ''}` : ''}</td></tr>`;
+      if (deps.length) h += `<tr><td colspan="${NC}" class="small tint-amber">May change: depends on the ${deps.map(s => `${s.letter} cut-off tie (${T.esc(s.tie.playing.map(r => nm(r.playerId)).join(', '))})`).join(' and the ')}</td></tr>`;
       // players of an unbroken cut-off tie above stay listed there; their possible spot here is one line
       const later = x.picks.filter(r => depIds.has(r.playerId) && shown.has(r.playerId));
-      const laterRow = `<tr><td class="small num">${x.letter}${x.picks.indexOf(later[0]) + 1}</td><td colspan="3" class="small" style="color:#92400e">${later.length} spot${later.length === 1 ? '' : 's'} for whoever loses the ${deps.map(s => s.letter).join('/')} cut-off tie</td></tr>`;
+      const laterRow = `<tr><td class="small num">${x.letter}${x.picks.indexOf(later[0]) + 1}</td><td colspan="${NC - 1}" class="small" style="color:#92400e">${later.length} spot${later.length === 1 ? '' : 's'} for whoever loses the ${deps.map(s => s.letter).join('/')} cut-off tie</td></tr>`;
       h += x.picks.map((r, i) => (r === later[0] ? laterRow : later.includes(r) ? '' : line(r, tseed(x, r) || x.letter + (i + 1), depIds.has(r.playerId) ? '(if they lose that tie)' : ''))).join('');
       x.picks.forEach(r => shown.add(r.playerId));
       // the whole tie at this division's cut-off: everyone fighting for the last spot(s), then the line
@@ -97,13 +99,13 @@ TDP.inpage = (() => {
         const ts = (() => { const f = x.picks.findIndex(p => st.inIds.includes(p.playerId)); return `${x.letter}${(f >= 0 ? f : x.picks.length) + 1}-T`; })();
         h += st.outIds.map(id => byId.get(id)).filter(Boolean).map(r => line(r, ts, 'tied for the last spot')).join('');
         st.outIds.forEach(id => { shown.add(id); placed.add(id); });
-        h += `<tr><td colspan="4" style="text-align:center;font-weight:600;font-size:11px;letter-spacing:.04em;color:${c[1]};border-top:2px solid ${c[2]}">${x.letter} FINALS CUTOFF · ${st.inIds.length + st.outIds.length} TIED FOR ${st.spots} SPOT${st.spots === 1 ? '' : 'S'}</td></tr>`;
+        h += `<tr><td colspan="${NC}" style="text-align:center;font-weight:600;font-size:11px;letter-spacing:.04em;color:${c[1]};border-top:2px solid ${c[2]}">${x.letter} FINALS CUTOFF · ${st.inIds.length + st.outIds.length} TIED FOR ${st.spots} SPOT${st.spots === 1 ? '' : 'S'}</td></tr>`;
         above.push({ ...st, letter: x.letter });
       }
     }
     const rest = rows.filter(r => !placed.has(r.playerId));
     if (rest.length) {
-      h += `<tr><td colspan="4" style="background:var(--head);font-weight:600;font-size:12px;color:var(--soft)">NOT IN FINALS</td></tr>`;
+      h += `<tr><td colspan="${NC}" style="background:var(--head);font-weight:600;font-size:12px;color:var(--soft)">NOT IN FINALS</td></tr>`;
       h += rest.map(r => { const inel = divs.filter(x => x.i && T.finals.ineligible(r.p, x, ranks)).map(x => x.letter); return line(r, '–', inel.length ? `(${inel.join('/')} ineligible)` : ''); }).join('');
     }
     return h + '</table></div>';
@@ -116,7 +118,7 @@ TDP.inpage = (() => {
     if (col && D.qual && D.tid === D.qual.tournamentId && (D.qual.playoffsCutoffs || []).length && D.standings.length) {
       col.style.flexDirection = 'row'; col.style.alignItems = 'flex-start'; col.style.gap = '16px';
       const mine = col.firstElementChild; mine.style.flex = '1 1 0'; mine.style.minWidth = '0';
-      const host = block('tdp-elig', mine, 'after', eligTable(D), onTieClick);
+      const host = block('tdp-elig', mine, 'after', eligTable(D), e => { if (T.embed && T.embed.ckEvent && T.embed.ckEvent(e)) return; onTieClick(e); });
       if (host) { host.style.flex = '1 1 0'; host.style.minWidth = '0'; host.style.marginTop = '8px'; }
     } else block('tdp-elig', null);
     if (!table) return;

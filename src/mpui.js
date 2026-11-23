@@ -76,6 +76,23 @@ TDP.mp = (() => {
   }
 
   // ---------- Add players from qualifying (finals Players tab -> "Add from qualifying") ----------
+  // item 137: a finals Match Play doesn't link to a qualifying (split qualifying) has no "Add from qualifying":
+  // Add players -> Existing players, ticked by name. A name that's missing or there twice stops it (no guessing).
+  async function addExisting(names, tick = noTick) {
+    T.click(await needBtn(/^Add players$/, document.querySelector('main')));
+    const d = await needDialog();
+    const tab = T.findBtn(d, /^Existing players/); if (tab) T.click(tab);
+    const boxes = (await listLoaded(d)).filter(b => !b.disabled);
+    const missing = [], twice = [], pick = [];
+    for (const n of names) { const m = boxes.filter(b => T.cbFirst(b) === n); if (!m.length) missing.push(n); else if (m.length > 1) twice.push(n); else if (!m[0].checked) pick.push(m[0]); }
+    if (missing.length || twice.length) { T.click(T.findBtn(d, 'Close') || T.findBtn(d, 'Cancel')); await dialogClosed(); fail(`Add these by hand in Match Play (Add players): ${[...missing.map(n => `${n} (not in your players list)`), ...twice.map(n => `${n} (two players with this name)`)].join(', ')}.`); }
+    for (const b of pick) { b.click(); await T.sleep(25); }
+    if (!pick.length) { T.click(T.findBtn(d, 'Close') || T.findBtn(d, 'Cancel')); await dialogClosed(); return 0; }
+    const btn = await T.waitFor(() => T.findBtn(d, /^Add \d+ players?$/), 4000) || fail('No "Add players" button in the list.');
+    const n = +T.txt(btn).match(/\d+/)[0];
+    T.click(btn); await dialogClosed(15000); tick(`${n} players added`);
+    return n;
+  }
   async function addFromQualifying(ids) {
     T.click(await needBtn('Add from qualifying'));
     let d = await needDialog();
@@ -683,5 +700,5 @@ TDP.mp = (() => {
     await T.waitFor(() => { const r = row(); return r && ![...r.querySelectorAll('button, a')].some(x => T.txt(x) === want); }, 5000, 50); await T.sleep(150);
     return true;
   }
-  return { readSetting, setSetting, linkArenas, createTournament, renameTournament, createMatches, setArenaActive, rankLabels, setCutoffs, createPlayoff, deleteTournament, setPlayerOrder, roundArenas, addTestPlayers, addTestArenas, setArenaById, setGameArena, gameCard, goTab, setLabels, bulk, addFromQualifying, setSeeds, closeRound, startNextRound, publishRound, createBank, setBankArenas, assignBank, enterResults, addArenas, resolveTie };
+  return { addExisting, readSetting, setSetting, linkArenas, createTournament, renameTournament, createMatches, setArenaActive, rankLabels, setCutoffs, createPlayoff, deleteTournament, setPlayerOrder, roundArenas, addTestPlayers, addTestArenas, setArenaById, setGameArena, gameCard, goTab, setLabels, bulk, addFromQualifying, setSeeds, closeRound, startNextRound, publishRound, createBank, setBankArenas, assignBank, enterResults, addArenas, resolveTie };
 })();
