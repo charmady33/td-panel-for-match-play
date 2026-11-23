@@ -2,6 +2,9 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.34.3 - 2026-11-23
+- Split qualifying: moving from a group to the finals no longer flashes "Qualifying" in the events row above the tabs (the saved copy drawn first didn't know about the split).
+
 ## 0.34.2 - 2026-11-23
 - Break tie for backups (tied for the next spot after a Not playing): "Tie at position 17 not found under Unresolved ties". Match Play only has ties above the cut line, so the backup order is now kept by the extension: Save no longer starts a Match Play task, the next backup in line follows the order you set, and the tie warning goes away. A tie stuck "waiting for results" can be opened and saved again.
 

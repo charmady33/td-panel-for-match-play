@@ -15,7 +15,9 @@ TDP.links = (() => {
   // the event's family: [{tid, name, t}] in Matchplay's order (qualifying first)
   function family(D) {
     // split qualifying (item 120): every group, then the finals - names as the TD set them ("Early Group" …)
-    if (D.split && T.split) { const s = D.split; return [...s.groups.map(g => ({ tid: g, name: T.split.nameOf(s, g, g === D.tid ? D.t : null), qual: true })), { tid: s.finals, name: T.split.nameOf(s, s.finals, null) || 'Finals' }]; }
+    // (0.34.3: also before the data has the split - a saved copy drawn first used to show "Qualifying" for a moment)
+    const sp = D.split || (T.split && D.tid && T.split.of(D.tid));
+    if (sp && T.split) { const s = sp; return [...s.groups.map(g => ({ tid: g, name: T.split.nameOf(s, g, g === D.tid ? D.t : null), qual: true })), { tid: s.finals, name: T.split.nameOf(s, s.finals, null) || 'Finals' }]; }
     if (!D.qual) return [];
     // item 99: short names - the page header already shows the full one
     const out = [{ tid: D.qual.tournamentId, name: 'Qualifying', t: D.qual, qual: true }];

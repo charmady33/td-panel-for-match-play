@@ -273,6 +273,7 @@ TDP.data = (() => {
       if (!c) return false;
     }
     Object.assign(D, { me: c.me || D.me, t: c.t, qual: c.qual, finals: c.finals || [], rounds: c.rounds || [], games: c.games || [], standings: c.standings || [], isTD: true, cached: true });
+    D.split = (T.split && T.split.of(tid)) || null;   // 0.34.3: (the saved copy has no split - the row showed "Qualifying" until the refresh)
     return true;
   }
 
