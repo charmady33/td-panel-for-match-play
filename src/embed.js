@@ -204,8 +204,8 @@ tr.capped td{opacity:.55}
   }
   // item 132: backups tied for the next spot - the tiebreaker window (split qualifying: on that group's Standings tab)
   function tieClick(a) {
-    const D = T.data.D, ids = a.dataset.ids.split(',').map(Number), g = +a.dataset.g;
-    if (D.split && g) { location.href = `/tournaments/${g}/standings#tdp-tie=${ids.join('-')}`; return; }
+    // (0.35.1: right here, also on a split finals - the order is kept by the extension, Match Play isn't changed)
+    const D = T.data.D, ids = a.dataset.ids.split(',').map(Number);
     const t = backupTie(D, ids); if (t) T.ties.open(D, t);
   }
   function backupTie(D, ids) {

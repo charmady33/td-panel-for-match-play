@@ -2,6 +2,9 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.35.1 - 2026-11-23
+- Finals check-in on a split finals: Break tie (backups tied for the next spot) opens right there on the finals' Players tab instead of sending you to the group's Standings. Saving shows a message with the new order and the check-in list updates at once.
+
 ## 0.35.0 - 2026-11-23
 - Split qualifying under Config looks like Match Play's own settings: "Split qualifying" with a clickable "No split" / "Split". It opens the window; when Match Play already ties the groups and finals together (Linked arenas, same-day names), the window opens filled in ("Found in Match Play: …") - just Save. The old badge and Use this / Not split buttons are gone (item 140).
 - Leftover code removed: the old bank planner, an unused game-time estimate, the empty bank history, an unused round-times function (item 141).

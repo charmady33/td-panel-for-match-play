@@ -329,8 +329,10 @@ table.rg td{border:0;padding:4px 10px;text-align:center}input.ob{width:36px;heig
         // 0.34.2: backups tied below the cut line aren't a tie in Match Play (not under Unresolved ties): the order is kept here only
         if (t.kind === 'backup') {
           await save(D, cur.key, { ...base, final, status: 'done', appliedAt: Date.now() });
-          T.panel.say(`Backup order saved: ${names.join(', ')}. (Match Play doesn't list ties below the cut line, so nothing changes there.)`, 'ok');
-          T.data.refresh(true); return close();
+          close();
+          T.panel.say(`Tie broken - backup order saved: ${names.join(', ')}. ${names[0]} is next in line.`, 'ok');
+          if (T.embed) T.embed.render(); T.inpage.render();   // the check-in list follows at once (no reload, you stay on this page)
+          return;
         }
         await save(D, cur.key, { ...base, final, status: was === 'playing' ? 'playing' : was === 'h2h' ? 'h2h' : 'applying', kind: t.kind });
         await T.jobs.start(`Break tie at ${T.ord(t.pos)}`, [{ tid: qid, page: 'resolve-ties', op: 'resolveTie', args: { from: t.pos, names, key: cur.key, qid }, label: `Resolving positions ${t.pos}–${t.pos + all.length - 1} in Matchplay` }]);
