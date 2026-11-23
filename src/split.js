@@ -234,7 +234,7 @@ TDP.split = (() => {
   let syncing = false;
   async function syncCheck(D) {
     const s = D && D.split;
-    if (!s || !s.groups.includes(D.tid) || T.isFrame || !D.isTD || !D.t || !Array.isArray(D.t.arenas) || syncing || T.jobs.active()) return;
+    if (!s || !s.groups.includes(D.tid) || T.isFrame || !D.isTD || !D.t || T.isDone(D.t) || !Array.isArray(D.t.arenas) || syncing || T.jobs.active()) return;   // (item 152: never from a completed group)
     const now = cfg(D.t), snap = (T.tstate[D.tid] || {}).splitSnap;
     if (!snap) { await T.saveT(D.tid, { splitSnap: now }); return; }   // first look: nothing to copy yet
     const keys = Object.keys(KEYS).filter(k => snap[k] !== undefined && now[k] !== undefined && snap[k] !== now[k]), cutCh = snap.cut !== now.cut;
@@ -246,10 +246,10 @@ TDP.split = (() => {
       const steps = [], targets = [], said = [], snaps = [];   // (item 130: the snapshots are saved only once the task has started)
       for (const g of s.groups) {
         if (g === D.tid) continue;
-        const tg = await T.data.loadTournament(g, 0); if (!tg) continue;
+        const tg = await T.data.loadTournament(g, 0); if (!tg || T.isDone(tg)) continue;   // (item 152: never into a completed group)
         const name = nameOf(s, g, tg), before = cfg(tg), labels = keys.filter(k => tg[k] === undefined || JSON.stringify(tg[k]) !== now[k]).map(k => KEYS[k]);
         if (labels.length) { targets.push({ tid: g, name, labels }); said.push(`${name}: ${labels.join(', ')}`); }
-        if (cutCh && before.cut !== now.cut && !said.some(x => /Bracket size/.test(x))) { const per = +((D.t.playoffsCutoffs || [])[0] || {}).value || 0; if (per) { steps.push({ tid: s.finals, page: 'overview', op: 'bracketSize', args: { size: per * s.groups.length }, label: `Finals: Bracket size ${per * s.groups.length}` }); said.push(`Finals: Bracket size ${per * s.groups.length}`); } }   // (item 131)
+        if (cutCh && before.cut !== now.cut && !said.some(x => /Bracket size/.test(x)) && !(D.finals || []).some(f => f.tid === s.finals && T.isDone(f.t))) { const per = +((D.t.playoffsCutoffs || [])[0] || {}).value || 0; if (per) { steps.push({ tid: s.finals, page: 'overview', op: 'bracketSize', args: { size: per * s.groups.length }, label: `Finals: Bracket size ${per * s.groups.length}` }); said.push(`Finals: Bracket size ${per * s.groups.length}`); } }   // (item 131)
         if (cutCh && before.cut !== now.cut) { steps.push({ tid: g, page: 'overview', op: 'setCutoffs', args: { lines: (D.t.playoffsCutoffs || []).map(c => ({ above: +c.value, text: c.text || '' })) }, label: `${name}: cutoff line` }); said.push(`${name}: cutoff line`); }
         const ta = before.arenas, am = {}; for (const a of tg.arenas || []) am[a.name] = a.arenaId;
         const add = added.filter(n => !(n in ta));

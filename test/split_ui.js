@@ -117,20 +117,45 @@ const st = id => S[id].map(([playerId, position, points]) => ({ playerId, positi
   await page.addScriptTag({ content: bundle }); await page.waitForTimeout(6000);
   const warn = await page.evaluate(() => { const h = document.getElementById('tdp-split-warn'); return h ? h.shadowRoot.textContent.replace(/\s+/g, ' ').replace(/^.*Split/, 'Split').slice(0, 140) : null; });
   ok(/E1<?\/?b?>? is in Early Group and Late Group|E1 is in Early Group and Late Group/.test(warn || ''), '116 two-group warning: ' + warn);
+  // 154: Submit to IFPA from a group - one event: both groups below the finals, same group place = tie, split notes + links
+  T503.status = 'completed'; S[503] = [[600, 1, 0], [700, 2, 0], [701, 3, 0], [601, 4, 0]];
+  const ifp = await page.evaluate(async () => {
+    TDP.api.clear(); await TDP.ifpa.open(TDP.data.D); await new Promise(r => setTimeout(r, 1500));
+    const r = document.getElementById('tdp-ifpa').shadowRoot;
+    const out = { res: (r.querySelector('[data-copy=results]') || {}).value || '', notes: (r.querySelector('[data-copy=notes]') || {}).value || '', checks: [...r.querySelectorAll('.chk')].map(c => c.textContent.trim()).join(' | ') };
+    TDP.ifpa.close(); return out;
+  });
+  const lines = ifp.res.split('\n');
+  ok(lines.length >= 9 && /^5,E2?/.test(lines[4]) && lines.some(l => /^\d+,L4,/.test(l)), '154 results: finals, then both groups: ' + lines.join(' / '));
+  const plc = n => (lines.find(l => l.split(',')[1] === n) || '').split(',')[0];
+  ok(plc('E4') === plc('L4') && plc('E5') === plc('E4'), '154 same group place / same points = tie: E4 ' + plc('E4') + ' L4 ' + plc('L4') + ' E5 ' + plc('E5'));
+  ok(/^Split qualifying: Early Group \(\d+ players\) and Late Group/.test(ifp.notes) && /Early Group: https:\/\/app\.matchplay\.events\/tournaments\/501/.test(ifp.notes) && /Late Group: https:\/\/app\.matchplay\.events\/tournaments\/502/.test(ifp.notes), '154 notes: split + links: ' + ifp.notes.replace(/\n/g, ' / ').slice(0, 300));
+  ok(/more than one qualifying group: E1/.test(ifp.checks), '154 check: a player in two groups: ' + ifp.checks.slice(0, 200));
+  T503.status = 'planned'; delete S[503];
   // 128: change one group, the others follow (Number of rounds + a new game in Late -> Early)
+  // 152: completed groups are never synced - first while completed (nothing), then as if still running
+  const done152 = await page.evaluate(async () => {
+    window.__jobs = []; TDP.jobs.start = async (t, s) => { window.__jobs.push(t); };
+    const D = TDP.data.D; await TDP.saveT(D.tid, { splitSnap: TDP.split.cfg({ ...D.t, duration: 12, arenas: [] }) });
+    await TDP.split.syncCheck({ ...D, t: { ...D.t, duration: 10 } }); return window.__jobs.length;
+  });
+  ok(done152 === 0, '152 a completed group: nothing copied');
+  T501.status = T502.status = 'started';
   T502.duration = 10; T501.duration = 12; T502.arenas = [{ arenaId: 1, name: 'Aztec', tournamentArena: { status: 'active' } }]; T501.arenas = [];
   const sync = await page.evaluate(async () => {
     window.__jobs = []; TDP.jobs.start = async (t, s) => { window.__jobs.push({ t, s: s.map(x => x.tid + ':' + x.op + ':' + JSON.stringify(x.args || {})) }); };
     await new Promise(r => setTimeout(r, 3000));   // (no refresh running)
+    TDP.api.clear();   // (completed tournaments are kept in the API cache - the groups are running again here)
     const D = TDP.data.D;
     await TDP.saveT(502, { splitSnap: TDP.split.cfg({ ...D.t, duration: 12, arenas: [] }) });
-    D.t = { ...D.t, duration: 10, arenas: [{ arenaId: 1, name: 'Aztec', tournamentArena: { status: 'active' } }] };
+    D.t = { ...D.t, status: 'started', duration: 10, arenas: [{ arenaId: 1, name: 'Aztec', tournamentArena: { status: 'active' } }] };
     await TDP.split.syncCheck(D);
     const D2 = TDP.data.D; return { dbg: [D2.tid, !!D2.split, D2.isTD, Array.isArray(D2.t.arenas), D2.t.duration, TDP.jobs.active(), JSON.stringify((TDP.tstate[502] || {}).splitSnap || null).slice(0, 80)], jobs: window.__jobs, snap501: (TDP.tstate[501] || {}).splitSnap };
   });
   const js = JSON.stringify(sync.jobs).replace(/\\/g, '');
   console.log('dbg', JSON.stringify(sync.dbg)); ok(/502:readSettings/.test(js) && /"Number of rounds"/.test(js) && /501:copyArenas:\{"names":\["Aztec"\]\}/.test(js), '128 Late changed -> read there, Early follows: ' + js.slice(0, 300));
   ok(sync.snap501 && sync.snap501.duration === '10' && sync.snap501.arenas.Aztec === 'on', '128 Early\'s snapshot set ahead (no echo back)');
+  T501.status = T502.status = 'completed';
   // the settings drivers on a mock "Update Number of rounds" / radio window
   const drv = await page.evaluate(async () => {
     const main = document.querySelector('main'); const dl = document.createElement('dl'); dl.innerHTML = '<dt>Number of rounds</dt><dd><button id="nr">12 rounds</button></dd><dt>Seeding</dt><dd><button id="sd">Random</button></dd>'; main.appendChild(dl);

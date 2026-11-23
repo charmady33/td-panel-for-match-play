@@ -7,7 +7,7 @@ const order = JSON.parse(fs.readFileSync(path.join(__dirname, '../manifest.json'
 const bundle = order.map(f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n');
 const out = process.argv[2] || '.';
 const T = F.finalsA;
-T.status = 'started';
+T.status = 'started'; T.startUtc = new Date().toISOString();   // (item 153: a running event)
 const ids = T.arenas.map(a => a.arenaId);
 T.banks = [{ bankId: 1, name: 'Bank 1', status: 'active', arenaIds: [ids[0], ids[1], ids[2]] }, { bankId: 2, name: 'Bank 2', status: 'active', arenaIds: [ids[3], ids[0], ids[4]] }, { bankId: 3, name: 'Bank 3', status: 'active', arenaIds: [ids[5], ids[6], ids[7]] }];
 T.arenas.forEach(a => { a.tournamentArena = { status: 'active' }; });

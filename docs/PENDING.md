@@ -56,7 +56,7 @@ Reference: Clark's artifact "Pinball Tournament Bank Builder" — its
 - 66-67 shipped in 0.19.0.
 - 68 shipped in 0.19.1.
 - 85-96 shipped in 0.25.0 (item 39 replaced by 89).
-- 97-99 shipped in 0.26.0; 100 in 0.27.0; 101-104 in 0.28.0; 105-110, 112 in 0.29.0 (111 dropped); 113 in 0.29.1; 114-121 in 0.30.0; 122 in 0.31.0; 123-129 in 0.32.0; 130-134 in 0.33.0; 135-139 in 0.34.0; 140-145 in 0.35.0 (146, one shared live connection, skipped - see CLAUDE.md); 147-150 in 0.36.0; 151 in 0.37.0.
+- 97-99 shipped in 0.26.0; 100 in 0.27.0; 101-104 in 0.28.0; 105-110, 112 in 0.29.0 (111 dropped); 113 in 0.29.1; 114-121 in 0.30.0; 122 in 0.31.0; 123-129 in 0.32.0; 130-134 in 0.33.0; 135-139 in 0.34.0; 140-145 in 0.35.0 (146, one shared live connection, skipped - see CLAUDE.md); 147-150 in 0.36.0; 151 in 0.37.0; 152-156 in 0.38.0.
 - 84 shipped in 0.24.0 (item 39 "Pick past events" goes in the Game times window).
 - 80-83 shipped in 0.23.0.
 - 72-79 shipped in 0.22.0 (Results / Change player order boxes and the cutoff window checked against the real Match Play windows on test1 #281295; Set rank labels / Create playoffs drivers not run live).

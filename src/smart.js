@@ -426,7 +426,7 @@ TDP.smart = (() => {
   async function downCheck() {
     const D = T.data.D;
     // (item 91: before the event starts too; item 96: with or without banks)
-    if (T.isFrame || downBusy || !D || !D.t || !D.isTD || T.isDone(D.t) || T.jobs.active()) return;   // (completed: nothing changes by itself)
+    if (T.isFrame || downBusy || !D || !D.t || !D.isTD || T.isDone(D.t) || !T.isRecent(D) || T.jobs.active()) return;   // (completed, or an old event never completed - item 153: nothing changes by itself)
     if (D.tid === T.routeTid() && await famSync(D)) return;   // (the window follows once that's done)
     if (D.tid === T.routeTid() && await famArenas(D)) return;
     const am = T.data.arenaMap(D.t), usesBanks = /bank/i.test(D.t.arenaAssignment || '');

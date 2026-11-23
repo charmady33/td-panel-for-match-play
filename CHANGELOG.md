@@ -2,6 +2,14 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.38.0 - 2026-11-23
+- Completed tournaments: the split-group settings sync never copies from or into a completed group (item 152).
+- Old events never marked completed are left alone: copying arenas into a finals, turning a machine off/on across the event and moving games off a down machine only happen on an event that started, or had a game or round, in the last 3 days (item 153).
+- Submit to IFPA with split qualifying (item 154): one submission for every group and the finals (button on each); results list every group's players below the finals, the same group place being a tie; the field and cut % count all groups; a warning if the groups' meaningful games differ; a check for a player in two groups; format notes start with the split and list a Match Play link for each group and the finals.
+- Submit to IFPA, every event: players below the finals on the same qualifying points share a place - a tiebreaker only decides who makes the finals (item 154).
+- Strikes meaningful games are worked out the way IFPA's strikes calculator does (10,000 simulated events), from players, group size, strikes and strike type - pick the strike type and strikes on the page; a "Check on the calculator" link opens gameboy9's calculator with the event filled in (item 155).
+- Bracket meaningful games use the IFPA guide's full tables: single elimination up to 294 (best of 3) / 82 (best of 5) players, double elimination with a shorter losers bracket (best of 3/1, 5/1, 5/3) and up to 511-724 players; pick the losers bracket's best-of on the page (item 156).
+
 ## 0.37.0 - 2026-11-23
 - Finals: "Any category (game time)" is a choice in Start next round → Limit arenas to… (item 151). Only when you pick it for a round - auto close/start works as before. On a finals: games the group's players haven't played yet in this finals (else the ones played longest ago), a different machine for each game of a group, machines being played right now in the other finals left out, groups finishing together.
 

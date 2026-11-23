@@ -1,9 +1,18 @@
 // TD Panel for Match Play - shared helpers. Every file adds to the one global namespace TDP.
 /* global chrome */
 var TDP = window.TDP || (window.TDP = {});
-TDP.VERSION = '0.37.0';
+TDP.VERSION = '0.38.0';
 // a completed tournament: nothing is changed in it by itself (labels, players, games, banks, arenas)
 TDP.isDone = t => !!t && String(t.status) === 'completed';
+// item 153: an event still being run - planned or in progress, and it started (or had a game / round) in the last 3 days.
+// Changes nobody asked for (arena copies, on/off across the event, moving games off a down machine) only happen then:
+// an old event that was never marked completed is left alone.
+TDP.isRecent = D => {
+  const t = D && D.t; if (!t || TDP.isDone(t)) return false;
+  const ago = v => { const x = Date.parse(v || ''); return isFinite(x) ? Date.now() - x : Infinity; }, DAYS3 = 3 * 864e5;
+  if (ago(t.startUtc || t.startLocal) < DAYS3 || (!t.startUtc && !t.startLocal && String(t.status) === 'planned')) return true;
+  return (D.games || []).some(g => Math.min(ago(g.startedAt), ago(g.completedAt), ago(g.updatedAt)) < DAYS3) || (D.rounds || []).some(r => ago(r.createdAt) < DAYS3);
+};
 
 // the hidden worker frame (worker.js): a copy of Matchplay inside the TD's tab that makes the changes
 TDP.isFrame = (() => { try { return window.top !== window && window.name === 'tdp-worker'; } catch (e) { return false; } })();
