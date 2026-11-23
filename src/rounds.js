@@ -55,6 +55,7 @@ TDP.rounds = (() => {
   async function guard(lock) {
     const D = T.data.D, tid = D.tid, st = T.tstate[tid] || {}, type = typeOf(D);
     if (busy || T.isFrame || !D.t || !D.isTD || D.t.status !== 'started' || T.jobs.active()) return;
+    if (!type) return;   // item 149: no "New rounds use" set - nothing to watch (no rounds list kept)
     const r = T.data.latestRound(); if (!r || String(r.status) === 'completed') return;
     const known = st.knownRounds;
     if (!known) { await T.saveT(tid, { knownRounds: (D.rounds || []).map(x => x.roundId) }); return; }   // first look: everything there is left alone

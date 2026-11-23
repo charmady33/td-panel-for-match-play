@@ -46,6 +46,15 @@ var TDP = window.TDP || (window.TDP = {});
   T.onDead = () => { if (!T.alive()) orphaned(); };
   const deadTimer = setInterval(() => { if (!T.alive()) { clearInterval(deadTimer); orphaned(); } }, 3000);
 
+  // item 150: back from sleep (a long gap between ticks - hidden tabs tick about once a minute): reconnect and refresh now
+  let lastBeat = Date.now();
+  setInterval(() => {
+    const now = Date.now(), gap = now - lastBeat; lastBeat = now;
+    if (gap < 3 * 60e3 || off()) return;
+    T.live.wake();
+    if (T.data.D && T.data.D.t) T.data.refresh(true);
+  }, 15e3);
+
   T.busy.render();   // mid-task reload: cover the page straight away
   if (!off()) bgRunner();
   T.jobs.afterLoad();
@@ -218,7 +227,7 @@ var TDP = window.TDP || (window.TDP = {});
   function autos() {
     if (autoRun) { autoAgain = true; return; }
     autoRun = true;
-    autoTick().then(autoAssign).then(autoFill).then(() => T.smart.downCheck()).then(() => T.rounds.guard(lock)).then(() => T.maxmp && T.maxmp.tick(T.data.D)).then(() => T.split && T.split.syncCheck(T.data.D))
+    autoTick().then(autoAssign).then(autoFill).then(() => T.smart.downCheck()).then(() => T.rounds.guard(lock)).then(() => T.maxmp && T.maxmp.tick(T.data.D)).then(() => T.split && T.split.syncCheck(T.data.D)).then(() => T.cutoffs && T.cutoffs.auto(T.data.D))
       .catch(e => T.warn('auto', e))
       .finally(() => { autoRun = false; if (autoAgain) { autoAgain = false; setTimeout(autos, 0); } });
   }

@@ -115,15 +115,6 @@ TDP.jobs = (() => {
       }
       return `${n} player${n === 1 ? '' : 's'} labeled`;
     },
-    // item 76: TD / Scorekeeper labels, worked out from Matchplay's data right now
-    async staffLabels(a) {
-      await T.data.refresh(true);
-      const D = T.data.D, t = D.tid === a.tid ? D.t : null;
-      const groups = T.cutoffs.staffGroups(t);
-      if (!groups.length) return 'TD and Scorekeeper labels already right';
-      const P = counter(groups.length);
-      for (const g of groups) { P.to(P.done, `${g.labels.join(', ') || 'no label'} · ${g.ids.length} player${g.ids.length === 1 ? '' : 's'}`); await T.mp.setLabels(g.ids, g.labels, g.color); P.tick(); }
-    },
     async arenaStatus(a) { const ch = await T.mp.setArenaActive(a.arenaId, a.active); return `${a.name} ${a.active ? 'active' : 'deactivated'} in ${a.tname}${ch ? '' : ' (already)'}`; },
     async setCutoffs(a) { await T.mp.setCutoffs(a.lines); },
     async createPlayoff(a) { await T.mp.createPlayoff(a); return `${a.name} created`; },

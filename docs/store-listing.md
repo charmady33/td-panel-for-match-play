@@ -16,7 +16,7 @@
   • New rounds by game time, automatic close / start next round, redo of rounds started on a phone
   • Group estimates and live game timers on the Matches tab
   • 1-2-3-4 boxes for entering results and player order
-  • Finals check-in, linked qualifying / finals tabs, TD and Scorekeeper labels, Submit to IFPA helper
+  • Finals check-in, linked qualifying / finals tabs, Submit to IFPA helper
 
   It uses your own Match Play API token (read-only) and makes changes only by clicking Match Play's own buttons, after
   you confirm. Not made by or affiliated with Match Play Events.

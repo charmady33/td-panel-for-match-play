@@ -1,22 +1,19 @@
 // Items 72, 76, 79: finals cutoff lines with an IFPA rank cut for each division after A, kept on the players as
-// Matchplay labels ("B/C Ineligible", "C Ineligible"…), and "TD" / "Scorekeeper" labels.
+// Matchplay labels ("B/C Ineligible", "C Ineligible"…). (TD / Scorekeeper labels: no longer - item 147.)
 //  - Manage cutoffs (Players tab bar + Standings tab): one window with every line - players above, label, IFPA rank
 //  - Matchplay's own Manage cutoffs window: an "IFPA rank" box next to "Players above cutoff" (cutoff 2 on)
 //  - Create new tournament: set the lines (and create the finals) up front - done right after Create tournament
 //  - labels: Matchplay's own "Set rank labels" (its IFPA data, by IFPA number) for each rank range; new players (any
-//    device, incl. the phone app) get theirs automatically; TD = organizer/managers, Scorekeeper = scorekeepers
-//    (never both), matched by Match Play account; they don't count for standings or eligibility.
+//    device, incl. the phone app) get theirs automatically - only while an IFPA rank cut is set (item 148).
 var TDP = window.TDP || (window.TDP = {});
 
 TDP.cutoffs = (() => {
   const T = TDP;
   const COLORS = ['rose', 'orange', 'purple', 'sky', 'gray'];   // B…, C…, D… eligibility labels
-  const STAFF = ['TD', 'Scorekeeper'];
   const FORMATS = [['group_bracket', 'Group elimination bracket'], ['bracket', 'Single elimination bracket'], ['double_bracket', 'Double elimination bracket'], ['golf_bracket', 'Pingolf elimination bracket'], ['bowling', 'Pinbowling finals'], ['ladder', 'Ladder elimination bracket'], ['amazingrace', 'Amazing Race'], ['group_matchplay', 'Group match play']];
   const isQual = D => !!(D && D.qual && D.tid === D.qual.tournamentId && D.isTD);
   const qst = D => T.tstate[D.qual.tournamentId] || {};
   const isElig = l => T.finals.ELIG_RE.test(String(l).trim());
-  const isStaff = l => STAFF.includes(String(l).trim());
   const colorOf = label => { const m = String(label).match(/^([A-Z])/); return m ? COLORS[(m[1].charCodeAt(0) - 66 + COLORS.length * 4) % COLORS.length] : 'rose'; };
 
   // ---------- the rules (pure) ----------
@@ -42,38 +39,12 @@ TDP.cutoffs = (() => {
     }
     return [...groups.values()];
   }
-  // TD = organizer + managers; Scorekeeper = scorekeepers who aren't TDs (unknown list -> Scorekeeper labels left alone)
-  function staffMap(t) {
-    const uid = m => (m && typeof m === 'object' ? (m.userId || m.id) : m);
-    const td = new Set([t.organizerId, ...(t.managers || []).map(uid)].filter(Boolean));
-    const sk = Array.isArray(t.scorekeepers) ? new Set(t.scorekeepers.filter(x => x && x.role === 'scorekeeper').map(x => x.userId).filter(u => u && !td.has(u))) : null;
-    return { td, sk };
-  }
-  function staffGroups(t) {
-    if (!t) return [];
-    const { td, sk } = staffMap(t), groups = new Map();
-    for (const p of t.players || []) {
-      const u = p.claimedBy, have = T.finals.labelsOf(p);
-      let want = u && td.has(u) ? 'TD' : u && sk && sk.has(u) ? 'Scorekeeper' : null;
-      if (!want && !sk && have.includes('Scorekeeper') && !(u && td.has(u))) want = 'Scorekeeper';   // (scorekeeper list not known here)
-      const keep = have.filter(l => !isStaff(l)), next = want ? [...keep, want] : keep;
-      if (next.join('|') === have.join('|')) continue;
-      const el = keep.find(isElig);
-      const color = el ? colorOf(el) : want === 'TD' ? 'sky' : want ? 'gray' : ((p.tournamentPlayer || {}).labelColor || undefined);
-      const k = next.join('|') + '#' + color;
-      if (!groups.has(k)) groups.set(k, { ids: [], labels: next, color });
-      groups.get(k).ids.push(p.playerId);
-    }
-    return [...groups.values()];
-  }
-
   // ---------- job steps ----------
-  // everyone again: take the old eligibility labels off, Matchplay labels each rank range, then TD/Scorekeeper back
+  // everyone again: take the old eligibility labels off, then Matchplay labels each rank range
   function applySteps(D) {
     const qid = D.qual.tournamentId, rs = ranges(cutsOf(D)), strip = stripGroups(D.qual), steps = [];
     if (strip.length) steps.push({ tid: qid, page: 'players', op: 'labels', args: { groups: strip }, label: 'Taking off the old eligibility labels' });
     if (rs.length) steps.push({ tid: qid, page: 'players', op: 'eligApply', args: { tid: qid, ranges: rs, only: false }, label: 'Eligibility labels from IFPA ranks' });
-    steps.push({ tid: qid, page: 'players', op: 'staffLabels', args: { tid: qid }, label: 'TD and Scorekeeper labels' });
     return steps;
   }
   async function saveCuts(D, cuts) {
@@ -88,26 +59,24 @@ TDP.cutoffs = (() => {
     try { await T.jobs.start(title || 'Eligibility labels', steps); } catch (e) { T.panel.say(e.message || String(e), 'err'); }
   }
 
-  // ---------- new players (any device) and TD / Scorekeeper changes: labels by themselves ----------
-  let autoAt = 0;
+  // ---------- new players (any device): their eligibility labels by themselves ----------
+  // item 148: only on a qualifying with an IFPA rank cut, and only when its player list changed (main.js autos(), not every redraw)
+  let autoAt = 0, autoSig = null;
   async function auto(D) {
-    if (!D || !D.t || !D.isTD || T.isDone(D.t) || D.tid !== T.routeTid() || T.jobs.active() || Date.now() - autoAt < 15000) return;
-    const st = T.tstate[D.tid] || {}, ids = (D.t.players || []).map(p => p.playerId);
-    const steps = [];
-    if (isQual(D)) {
-      const known = st.knownPlayers;
-      if (!known) { await T.saveT(D.tid, { knownPlayers: ids }); return; }   // first look: nothing to catch up on
-      const fresh = ids.filter(id => !known.includes(id)), rs = ranges(cutsOf(D));
-      if (fresh.length && rs.length) steps.push({ tid: D.tid, page: 'players', op: 'eligApply', args: { tid: D.tid, ranges: rs, only: true }, label: `Eligibility labels for ${fresh.length} new player${fresh.length === 1 ? '' : 's'}` });
-      if (!(fresh.length && rs.length) && ids.length !== known.length) await T.saveT(D.tid, { knownPlayers: ids });   // (with labels to add: saved once the task has started - item 130)
-    }
-    const sg = staffGroups(D.t), sig = JSON.stringify(sg.map(g => [g.ids, g.labels]));
-    let staffMark = null;
-    if (sg.length && (st.staffTried !== sig || Date.now() - (st.staffTriedAt || 0) > 30 * 60e3)) { steps.push({ tid: D.tid, page: 'players', op: 'staffLabels', args: { tid: D.tid }, label: 'TD and Scorekeeper labels' }); staffMark = { staffTried: sig, staffTriedAt: Date.now() }; }
-    else if (steps.length) steps.push({ tid: D.tid, page: 'players', op: 'staffLabels', args: { tid: D.tid }, label: 'TD and Scorekeeper labels' });
-    if (!steps.length) return;
+    if (!isQual(D) || !D.t || T.isDone(D.t) || D.tid !== T.routeTid() || T.isFrame || T.jobs.active()) return;
+    const rs = ranges(cutsOf(D)); if (!rs.length) return;
+    const ids = (D.t.players || []).map(p => p.playerId), sig = D.tid + ':' + ids.join(',');
+    if (sig === autoSig) return;
+    const known = (T.tstate[D.tid] || {}).knownPlayers;
+    if (!known) { await T.saveT(D.tid, { knownPlayers: ids }); autoSig = sig; return; }   // first look: nothing to catch up on
+    const fresh = ids.filter(id => !known.includes(id));
+    if (!fresh.length) { if (ids.length !== known.length) await T.saveT(D.tid, { knownPlayers: ids }); autoSig = sig; return; }
+    if (Date.now() - autoAt < 15000) return;
     autoAt = Date.now();
-    try { await T.jobs.start('Player labels', steps); await T.saveT(D.tid, { ...(staffMark || {}), ...(isQual(D) ? { knownPlayers: ids } : {}) }); } catch (e) { /* another task is running: next time (nothing marked yet) */ }
+    try {
+      await T.jobs.start('Eligibility labels', [{ tid: D.tid, page: 'players', op: 'eligApply', args: { tid: D.tid, ranges: rs, only: true }, label: `Eligibility labels for ${fresh.length} new player${fresh.length === 1 ? '' : 's'}` }]);
+      await T.saveT(D.tid, { knownPlayers: ids }); autoSig = sig;   // (only once it really started - item 130)
+    } catch (e) { /* another task is running: tried again when it ends */ }
   }
 
   // ---------- Players tab bar + Standings button ----------
@@ -122,7 +91,7 @@ TDP.cutoffs = (() => {
     return ds.map((d, i) => `<b>${T.esc(d.letter)}</b> ${d.size}${i && cuts[d.letter] ? ` · IFPA ≤ ${cuts[d.letter]}` : ''}`).join(' &nbsp;|&nbsp; ') || 'No cutoff lines yet.';
   }
   function counts(D) {
-    const c = {}; for (const p of D.qual.players || []) { if (p.tournamentPlayer && p.tournamentPlayer.status === 'inactive') continue; for (const l of T.finals.labelsOf(p)) if (isElig(l) || isStaff(l)) c[l] = (c[l] || 0) + 1; }
+    const c = {}; for (const p of D.qual.players || []) { if (p.tournamentPlayer && p.tournamentPlayer.status === 'inactive') continue; for (const l of T.finals.labelsOf(p)) if (isElig(l)) c[l] = (c[l] || 0) + 1; }
     return Object.entries(c).sort().map(([l, n]) => `${T.esc(l)}: ${n}`).join(' · ');
   }
   function render(D) {
@@ -133,7 +102,6 @@ TDP.cutoffs = (() => {
     else T.inpage.block('tdp-cut-bar', a, 'before', `<div class="card" style="margin:0 0 12px"><div class="cb gap" style="flex-wrap:wrap;align-items:center">
       <span class="h">Cutoffs</span><button class="btn sm" data-act="open">Manage cutoffs</button>
       <span class="small flex1">${summary(D)}${counts(D) ? ` <span class="muted">· ${counts(D)}</span>` : ''}</span></div></div>`, onBar);
-    if (D && D.t) auto(D);
   }
   function onBar(e) { if (e.type === 'click' && e.target.closest('[data-act=open]')) open(T.data.D); }
 
@@ -175,7 +143,7 @@ TDP.cutoffs = (() => {
         ${cur.err ? `<div class="callout err mt">${T.esc(cur.err)}</div>` : ''}
         <div class="lab mt">Labels</div>
         <div class="small">${rs.length ? rs.map(r => `IFPA rank ${r.from}–${r.to}: <b>${T.esc(r.label)}</b>`).join('<br>') + '<br>Everyone else (and unranked players): no label - eligible for every finals.' : 'No IFPA rank cuts: nobody gets an eligibility label.'}</div>
-        <div class="small muted mt">IFPA ranks come from Match Play's own IFPA data (refreshed when you save). Players added later - from any device, the phone app included - get their label automatically. TD and Scorekeeper labels are kept.</div>
+        <div class="small muted mt">IFPA ranks come from Match Play's own IFPA data (refreshed when you save). Players added later - from any device, the phone app included - get their label automatically. Other labels on a player are kept.</div>
       </div><div class="df"><button class="btn sec" data-act="close">Cancel</button><button class="btn" data-act="save">Save</button></div></div></div></div>`;
   }
   function onInput(e) { const f = e.target.dataset && e.target.dataset.f; if (!f || !cur) return; cur.lines[+e.target.dataset.i][f] = e.target.value; }
@@ -393,5 +361,5 @@ TDP.cutoffs = (() => {
     })();
   }, true);
 
-  return { render, decorate, createRender, after, ranges, staffGroups, stripGroups, staffMap, open, applySteps };
+  return { render, decorate, createRender, after, auto, ranges, stripGroups, open, applySteps };
 })();

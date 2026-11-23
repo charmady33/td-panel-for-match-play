@@ -2,6 +2,12 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.36.0 - 2026-11-23
+- TD and Scorekeeper labels are no longer added or fixed by the extension (labels already on players stay) (item 147).
+- Eligibility labels only run on a qualifying with an IFPA rank cut, and only when its player list changes - no label checks on finals, tournaments without eligibility rules, or every page redraw (item 148).
+- The list of rounds (to spot a round started on another device) is only kept when "New rounds use" is set (item 149).
+- Back from sleep: the live connection is replaced and everything refreshes at once instead of waiting for the next check; the background watcher does the same (item 150).
+
 ## 0.35.1 - 2026-11-23
 - Finals check-in on a split finals: Break tie (backups tied for the next spot) opens right there on the finals' Players tab instead of sending you to the group's Standings. Saving shows a message with the new order and the check-in list updates at once.
 

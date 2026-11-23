@@ -31,6 +31,13 @@ TDP.live = (() => {
   }
   function later() { clearTimeout(timer); timer = setTimeout(connect, Math.min(300e3, 2000 * Math.pow(2, retry++))); }   // (up to 5 min apart - item 124)
   if (!T.isFrame) addEventListener('online', () => { retry = 0; if (!ws || ws.readyState > 1) { clearTimeout(timer); connect(); } });
+  // item 150: the computer woke up - the old connection is likely dead even if it still looks open: a new one now
+  function wake() {
+    if (!want.size) return;
+    retry = 0; clearTimeout(timer);
+    if (ws) { ws.onclose = null; try { ws.close(); } catch (e) { /* */ } ws = null; ok = false; subbed.clear(); clearInterval(pingT); }
+    connect();
+  }
   function send(o) { try { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); } catch (e) { /* */ } }
   function sync() {
     if (!ok) return;
@@ -44,5 +51,5 @@ TDP.live = (() => {
     if (!ws || ws.readyState > 1) connect(); else sync();
   }
   function stop() { want.clear(); clearTimeout(timer); clearInterval(pingT); try { if (ws) ws.close(); } catch (e) { /* */ } ws = null; ok = false; }
-  return { watch, stop, on: f => listeners.add(f), ok: () => ok };
+  return { watch, wake, stop, on: f => listeners.add(f), ok: () => ok };
 })();

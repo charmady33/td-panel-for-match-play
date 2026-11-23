@@ -216,7 +216,11 @@ function liveConnect() {
   ws.onclose = () => { wsOk = false; wsSub.clear(); setTimeout(() => { if (wsWant.size) liveConnect(); }, Math.min(300e3, 2000 * Math.pow(2, wsRetry++))); };   // (up to 5 min apart - item 124)
   ws.onerror = () => { try { ws.close(); } catch (e) { /* */ } };
 }
-setInterval(() => { if (wsOk && Date.now() - wsLast > 20000) liveSend({ event: 'pusher:ping', data: {} }); }, 10000);
+setInterval(() => {
+  // item 150: no answer for a minute (the computer slept): that connection is dead - a new one, and check now
+  if (ws && wsLast && Date.now() - wsLast > 60000 && wsWant.size) { wsRetry = 0; const old = ws; ws = null; wsOk = false; wsSub.clear(); old.onclose = null; try { old.close(); } catch (e) { /* */ } wsLast = Date.now(); liveConnect(); tick().catch(() => {}); return; }
+  if (wsOk && Date.now() - wsLast > 20000) liveSend({ event: 'pusher:ping', data: {} });
+}, 10000);
 
 // a fresh install / update: start watching straight away
 setup(); tick().catch(() => {});
