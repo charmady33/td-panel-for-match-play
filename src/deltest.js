@@ -34,8 +34,11 @@ TDP.deltest = (() => {
   function render() {
     if (T.isFrame) return;
     const row = onPage() && T.settings.token ? [...document.querySelectorAll('main div.mb-2.flex')].find(e => T.findBtn(e, /^Status/)) : null;
-    if (!row) { T.inpage.block('tdp-deltest', null); return; }
-    if (!list && !loadingList) load().then(render);
+    if (!row) { if (!onPage()) render.on = false; T.inpage.block('tdp-deltest', null); return; }
+    // 0.39.1: fresh on every visit to the page (it used to keep the list from the first visit - tournaments made since showed "None"),
+    // and again each minute while it's open
+    if (!render.on) { render.on = true; list = null; }
+    if (!loadingList && (!list || Date.now() - listAt > 60e3)) load(!list).then(render);
     const n = list ? list.length : null;
     T.inpage.block('tdp-deltest', row, 'before', `<div class="card" style="margin:0 0 12px"><div class="cb gap" style="align-items:center;flex-wrap:wrap">
       <span class="h flex1">Test tournaments</span>
