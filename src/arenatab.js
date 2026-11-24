@@ -110,7 +110,7 @@ TDP.arenatab = (() => {
 .dlg{background:var(--card);border-radius:8px;box-shadow:0 20px 40px rgba(0,0,0,.25);width:560px;max-width:100%;font-family:ui-sans-serif,system-ui,sans-serif;font-size:14px;color:var(--text)}
 .dh{padding:16px 20px 8px;font-size:18px;font-weight:500}.db{padding:4px 20px 16px}.df{background:var(--head);padding:12px 20px;display:flex;justify-content:flex-end;gap:8px;border-radius:0 0 8px 8px}
 ul{margin:6px 0 12px 18px;padding:0}li{margin:3px 0}</style>
-      <div class="wrap${document.documentElement.classList.contains('dark') ? ' dark' : ''}"><div class="ov" data-act="bg"><div class="dlg">
+      <div class="wrap${TDP.isDark() ? ' dark' : ''}"><div class="ov" data-act="bg"><div class="dlg">
       <div class="dh">Game times</div><div class="db">
         <div class="lab">Where the times come from</div><ul>${rows.join('')}</ul>
         <div class="lab">Search past events (any organizer)</div>
@@ -141,14 +141,9 @@ ul{margin:6px 0 12px 18px;padding:0}li{margin:3px 0}</style>
   let locDone = {};
   // item 97: a finals uses its qualifying's location when it has none, and gets the qualifying's Match Play IDs too -
   // even before the qualifying starts
-  // item 109: also run (and waited for) before any game times are used - the Start round planner, Max est., banks -
-  // so a new or cloned event never falls back to era guesses just because its Arenas tab wasn't opened first
-  function autoLocal(D) {
-    if (!D || !D.t || !T.settings.token) return Promise.resolve();
-    if (!locDone[D.tid]) locDone[D.tid] = autoLocalRun(D);
-    return locDone[D.tid];
-  }
-  async function autoLocalRun(D) {
+  async function autoLocal(D) {
+    if (!D || !D.t || locDone[D.tid] || !T.settings.token) return;
+    locDone[D.tid] = true;
     const fin = D.qual && D.qual.tournamentId !== D.tid, loc = D.t.locationId || (fin && D.qual.locationId);
     try {
       let st = T.tstate[D.tid] || {};

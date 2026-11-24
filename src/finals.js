@@ -40,14 +40,26 @@ TDP.finals = (() => {
   }
 
   // standings order (ties keep Matchplay's order) with player objects
+  let omemo = null;   // item 144: same standings + players -> the same list
   function order(D) {
+    if (omemo && omemo.s === D.standings && omemo.q === D.qual) return omemo.rows;
+    const rows = order_(D); omemo = { s: D.standings, q: D.qual, rows }; return rows;
+  }
+  function order_(D) {
     const pm = T.data.playerMap(D.qual);
     return [...D.standings].sort((a, b) => (a.position || 999) - (b.position || 999)).map(s => ({ ...s, p: pm[s.playerId] })).filter(r => r.p && (!r.p.tournamentPlayer || r.p.tournamentPlayer.status !== 'inactive'));
   }
 
-  // who goes where if every qualifier shows up, plus 3 backups per division
+  // who goes where if every qualifier shows up, plus every eligible backup per division (item 142)
   const isActive = p => !!p && (!p.tournamentPlayer || p.tournamentPlayer.status === 'active');
+  // item 144: worked out again only when its inputs change (it's asked for many times on every page redraw)
+  let memo = null;
   function plan(D) {
+    const key = [D.tid, D.standings, D.qual, D.finals, ...(D.finals || []).map(f => f.t), T.tstate[D.qual && D.qual.tournamentId]];
+    if (memo && memo.key.length === key.length && memo.key.every((k, i) => k === key[i])) return memo.divs;
+    const divs = plan_(D); memo = { key, divs }; return divs;
+  }
+  function plan_(D) {
     const divs = divisions(D), ranks = ranksOf(D), rows = order(D), taken = new Set();
     // who's in each finals tournament right now (checked in = active there)
     for (const d of divs) {
@@ -66,7 +78,6 @@ TDP.finals = (() => {
       const inThis = id => d.picks.some(x => x.playerId === id) || d.inFinals[id];
       const higher = id => divs.some(o => o.i < d.i && (isActive(o.inFinals[id]) || o.picks.some(x => x.playerId === id)));
       for (const r of rows) {
-        if (d.backups.length >= 12) break;   // the check-in list shows 3, "Show more" shows the rest
         if (inThis(r.playerId) || higher(r.playerId) || ineligible(r.p, d, ranks)) continue;
         d.backups.push({ ...r, from: divs.find(o => o.i > d.i && (o.inFinals[r.playerId] || o.picks.some(x => x.playerId === r.playerId))) || null });
       }
@@ -101,7 +112,7 @@ TDP.finals = (() => {
   }
 
   function qualifyingTies(D, divs) {
-    const out = [], other = [], ranks = ranksOf(D), rows = order(D);
+    const other = [], ranks = ranksOf(D), rows = order(D);
     const byPos = {}; rows.forEach(r => (byPos[r.position] = byPos[r.position] || []).push(r));
     const group = pos => byPos[pos] || [];
     const real = g => g.length > 1 && !g.some(r => r.manualTiebreakerGroup != null);   // 2+ players still tied
@@ -222,7 +233,8 @@ TDP.finals = (() => {
         if (t.tbDone) t.tbOrder = ((g.resultPositions || []).some(x => x != null) ? g.resultPositions : g.playerIds).map(Number);
       } else { t.tbOpen = false; t.tbDone = false; }   // another tie's tiebreaker in the same group isn't this one's
       // fallback: a tiebreaker recorded with the extension (when Matchplay didn't add a game)
-      const rec = T.ties && T.ties.gRec(D, t); if (!g && rec && rec.status === 'done') { t.tbDone = true; t.ours = rec; }
+      // (item 121: an order set by hand wins even when Matchplay added its own tiebreaker game)
+      const rec = T.ties && T.ties.gRec(D, t); if (rec && rec.status === 'done' && (!g || rec.method === 'manual')) { t.tbOpen = false; t.tbDone = true; t.ours = rec; }
     });
     return out;
   }

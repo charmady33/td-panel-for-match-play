@@ -70,7 +70,7 @@ TDP.bankbar = (() => {
     const am = T.data.arenaMap(D.t), bs = active(D), seen = [];
     for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) (bs[i].arenaIds || []).forEach((id, pos) => { if ((bs[j].arenaIds || [])[pos] === id) seen.push(`${(am[id] || {}).name || 'A game'} is game ${pos + 1} in ${bs[i].name} and ${bs[j].name}`); });
     if (!seen.length) return '';
-    return `<div class="cb gap" style="border-top:1px solid var(--line);align-items:center;background:#fffbeb"><span class="flex1 small" style="color:#92400e">⚠ ${seen.map(T.esc).join(' · ')} - two groups would wait on the same machine.</span><button class="btn sm" data-act="clashfix" ${T.jobs.active() ? 'disabled' : ''}>Fix</button></div>`;
+    return `<div class="cb gap tint-amber" style="border-top:1px solid var(--line);align-items:center"><span class="flex1 small" style="color:#92400e">⚠ ${seen.map(T.esc).join(' · ')} - two groups would wait on the same machine.</span><button class="btn sm" data-act="clashfix" ${T.jobs.active() ? 'disabled' : ''}>Fix</button></div>`;
   }
 
   // down games that were replaced: when the machine works again, a button puts it back (never on its own)
@@ -103,8 +103,8 @@ TDP.bankbar = (() => {
     const fixed = mode === 'add' ? active(D).map(b => ({ name: b.name, games: namesOf(D, b.arenaIds).map(nm => estBy.get(lc(nm)) || { name: nm, sec: T.banks.ERA_DEFAULT_SEC.Unknown }) })) : [];
     // never repeat an arrangement already shown or created: shown/existing banks count as history
     const shown = (s.bankShown || []).map(x => x.banks);
-    const hist = [...ctx.history, ...shown, existing];
-    const { avoid, usage } = T.banks.historyMaps(hist);
+    // (banks are built once: earlier rounds' pairs don't count - avoid stays empty; usage only for Add banks)
+    const avoid = new Map(), usage = new Map();
     if (mode === 'add') for (const names of existing) for (const nm of names) usage.set(lc(nm), (usage.get(lc(nm)) || 0) + 3);   // prefer games not in the banks already there
     const seen = new Set(shown.map(sig).concat([sig(existing)]));
     const fixedGames = fixed.map(f => f.games);
@@ -176,7 +176,6 @@ TDP.bankbar = (() => {
     });
     banks.forEach(b => { b.total = b.games.reduce((t, g) => t + g.sec, 0); });
   }
-  const spreadOf = banks => { const t = banks.map(b => b.total); return t.length ? Math.max(...t) - Math.min(...t) : 0; };
 
   // ---------- windows ----------
   const CSS = () => `${T.panel.CSS}
@@ -216,7 +215,7 @@ table{width:100%;border-collapse:collapse}td{padding:4px 6px;border-top:1px soli
       document.documentElement.appendChild(host);
     }
     const keep = host.shadowRoot.querySelector('.db'), y = keep ? keep.scrollTop : 0;
-    host.shadowRoot.innerHTML = `<style>${CSS()}</style><div class="wrap${document.documentElement.classList.contains('dark') ? ' dark' : ''}"><div class="ov" data-act="bg"><div class="dlg">${inner}</div></div></div>`;
+    host.shadowRoot.innerHTML = `<style>${CSS()}</style><div class="wrap${TDP.isDark() ? ' dark' : ''}"><div class="ov" data-act="bg"><div class="dlg">${inner}</div></div></div>`;
     const inp = host.shadowRoot.querySelector('input[data-autofocus]'); if (inp) inp.focus();
     if (y) { const db = host.shadowRoot.querySelector('.db'); if (db) db.scrollTop = y; }
     placePopover();

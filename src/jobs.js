@@ -13,21 +13,21 @@ TDP.jobs = (() => {
   const save = async () => { if (job && runsHereNow()) job.beat = Date.now(); await T.store.set('job', job); emit(); };
   const runsHereNow = () => running;   // the side running the steps keeps the heartbeat
   // a short note of what the running step is doing right now (shown in the progress card and Details)
-  async function note(text) { if (!job) return; job.sub = { done: 0, total: 0, text }; job.log.push('  · ' + text); job.log = job.log.slice(-60); await save(); }
+  async function note(text) { if (!job) return; job.sub = { done: 0, total: 0, text }; job.progAt = Date.now(); job.log.push('  · ' + text); job.log = job.log.slice(-60); await save(); }
   const active = () => !!(job && !job.done && !job.error);
   const mine = () => !!(job && job.owner === T.tabId);
   // where the steps run: the worker frame, or the owner tab itself (backup)
   const runsHere = () => mine() && ((job.runner === 'frame') === !!T.isFrame);
   const ORIGIN = 'https://app.matchplay.events';
   const STEP_LIMIT = 150000;
-  const stepUrl = s => `${location.origin || ORIGIN}/tournaments/${s.tid}/${s.page === 'overview' ? '' : s.page}`;
+  const stepUrl = s => s.page === 'new' ? `${location.origin || ORIGIN}/tournaments/new` : `${location.origin || ORIGIN}/tournaments/${s.tid}/${s.page === 'overview' ? '' : s.page}`;
   const canFrame = () => !T.isFrame && !T.settings.noWorkerFrame && !!T.worker;
 
   // progress inside one step (each game, bank, group…): job.sub = { done, total, text }; saved at most ~4x a second
   let lastSub = 0;
   function counter(total) {
     const c = { done: 0, total: Math.max(1, total) };
-    const put = text => { if (!job) return; job.sub = { done: Math.min(c.done, c.total), total: c.total, text }; const now = Date.now(); if (now - lastSub > 250 || c.done >= c.total) { lastSub = now; save(); } else emit(); };
+    const put = text => { if (!job) return; job.sub = { done: Math.min(c.done, c.total), total: c.total, text }; job.progAt = Date.now(); const now = Date.now(); if (now - lastSub > 250 || c.done >= c.total) { lastSub = now; save(); } else emit(); };
     c.tick = text => { c.done++; put(text); };
     c.to = (k, text) => { c.done = Math.max(c.done, k); put(text); };
     return c;
@@ -66,7 +66,15 @@ TDP.jobs = (() => {
   // step: { tid, page: 'players'|'banks'|'matches'|..., op, args, label }
   // opts.after = { what, ...data }: when the task is done, the window that started it opens again (handlers below)
   const afterHandlers = {};
+  let starting = false;
   async function start(title, steps, opts = {}) {
+    if (starting || (job && !job.done && !job.error)) throw new Error('Another task is still running.');
+    // item 130: one task at a time across every Match Play tab - another tab's task still beating counts too
+    starting = true;
+    try {
+      const other = await T.store.get('job', null);
+      if (other && !other.done && !other.error && other.owner !== T.tabId && Date.now() - (other.beat || other.startedAt || 0) < 30000) throw new Error('Another task is still running.');
+    } finally { starting = false; }
     if (job && !job.done && !job.error) throw new Error('Another task is still running.');
     const frame = canFrame();
     if (!frame) T.busy.freeze();   // backup mode: snapshot what's on screen before anything moves
@@ -83,7 +91,17 @@ TDP.jobs = (() => {
 
   const ops = {
     async labels(a) { const P = counter(a.groups.length); for (const g of a.groups) { P.to(P.done, `${g.labels.join(', ') || 'no label'} · ${g.ids.length} player${g.ids.length === 1 ? '' : 's'}`); await T.mp.setLabels(g.ids, g.labels, g.color || a.color); P.tick(`${g.ids.length} player${g.ids.length === 1 ? '' : 's'} labelled`); } },
-    async addPlayers(a) { await T.mp.addFromQualifying(a.ids); },
+    async addPlayers(a) {
+      // split qualifying finals (not linked in Match Play): by name from your players list - item 137
+      // 0.34.1: decided on the page itself (the worker frame doesn't know about the split); names come with the step
+      if (!(await T.waitFor(() => T.findBtn(document.querySelector('main') || document, 'Add from qualifying'), 4000))) {
+        const pm = T.data.playerMap((T.data.D || {}).qual || {});
+        const names = (a.names && a.names.length ? a.names : a.ids.map(id => (pm[id] || {}).name)).filter(Boolean);
+        if (!names.length) throw new Error('Couldn\'t find "Add from qualifying" and no player names to add');
+        const n = await T.mp.addExisting(names, note); return `${n} added`;
+      }
+      await T.mp.addFromQualifying(a.ids);
+    },
     async deactivate(a) { await T.mp.bulk(a.ids, 'Deactivate'); },
     async activate(a) { await T.mp.bulk(a.ids, 'Activate'); },
     async seeds(a) { await T.mp.setSeeds(a.names); },
@@ -97,25 +115,9 @@ TDP.jobs = (() => {
       }
       return `${n} player${n === 1 ? '' : 's'} labeled`;
     },
-    // item 76: TD / Scorekeeper labels, worked out from Matchplay's data right now
-    async staffLabels(a) {
-      await T.data.refresh(true);
-      const D = T.data.D, t = D.tid === a.tid ? D.t : null;
-      const groups = T.cutoffs.staffGroups(t);
-      if (!groups.length) return 'TD and Scorekeeper labels already right';
-      const P = counter(groups.length);
-      for (const g of groups) { P.to(P.done, `${g.labels.join(', ') || 'no label'} · ${g.ids.length} player${g.ids.length === 1 ? '' : 's'}`); await T.mp.setLabels(g.ids, g.labels, g.color); P.tick(); }
-    },
     async arenaStatus(a) { const ch = await T.mp.setArenaActive(a.arenaId, a.active); return `${a.name} ${a.active ? 'active' : 'deactivated'} in ${a.tname}${ch ? '' : ' (already)'}`; },
     async setCutoffs(a) { await T.mp.setCutoffs(a.lines); },
     async createPlayoff(a) { await T.mp.createPlayoff(a); return `${a.name} created`; },
-    async readRanks(a) {
-      const byName = await T.mp.readIfpaRanks(), ranks = {};
-      const t = await T.data.loadTournament(a.tid, 0);
-      for (const p of t.players || []) if (byName[p.name] !== undefined) ranks[p.playerId] = byName[p.name];
-      await T.loadT(a.tid); await T.saveT(a.tid, { ranks, ranksAt: Date.now() });
-      return `${Object.values(ranks).filter(Boolean).length} ranked players`;
-    },
     // banks: each bank is worth (games added + removed + play order); the bar moves with every one of them
     async createBanks(a) { await eachBank(a.banks, (b, tick) => T.mp.createBank(b.name, b.arenas, tick), b => b.arenas.length + 2); },
     async bankArenas(a) { await eachBank(a.banks, (b, tick) => T.mp.setBankArenas(b.name, b.arenas, tick), b => 2 * b.arenas.length + 1); },
@@ -141,6 +143,69 @@ TDP.jobs = (() => {
     },
     async playerOrder(a) { await T.mp.setPlayerOrder(a.group, a.names); return `Group ${a.group}: ${a.names.join(', ')}`; },
     async noop() { /* just brings you back to a page */ },
+    // split qualifying (item 118): another group, or the finals, made with Match Play's own Create new tournament
+    async createTournament(a) {
+      const id = await T.mp.createTournament(a);
+      const k = 'split:build:' + a.key, b = await T.store.get(k, { groups: [], finals: null, names: {} });
+      if (a.role === 'finals') b.finals = id; else b.groups.push(id);
+      b.names[id] = a.short || a.name; b.full = { ...(b.full || {}), [id]: a.name };
+      await T.store.set(k, b);
+      const more = [];
+      if (a.role === 'finals' && a.size) more.push({ tid: id, page: 'overview', op: 'bracketSize', args: { size: a.size }, label: `${a.short || a.name}: Bracket size ${a.size}` });   // (item 131: cutoff × groups)
+      if (a.role !== 'finals' && a.lines && a.lines.length) more.push({ tid: id, page: 'overview', op: 'setCutoffs', args: { lines: a.lines }, label: `${a.short || a.name}: cutoff line` });
+      // item 127: quick test - this group's share of players (none from another group) and the same games as group 1
+      const qs = a.role !== 'finals' && a.test ? await T.store.get('qt:split', null) : null;
+      if (qs && Date.now() - qs.at < 30 * 60e3) {
+        if (qs.per) more.push({ tid: id, page: 'players', op: 'qtSplitPlayers', args: { tid: id, n: qs.per, key: a.key }, label: `${a.short || a.name}: adding ${qs.per} players` });
+        more.push({ tid: id, page: 'arenas', op: 'qtSplitArenas', args: { from: qs.tid1 }, label: `${a.short || a.name}: the same games as group 1` });
+      }
+      if (more.length) { job.steps.splice(job.i + 1, 0, ...more); await save(); }
+      return `${a.name} created (#${id})`;
+    },
+    async qtSplitPlayers(a) {
+      const b = await T.store.get('split:build:' + a.key, { groups: [] }), taken = new Set();
+      for (const g of b.groups) if (g !== a.tid) { const t = await T.data.loadTournament(g, 0); for (const p of (t && t.players) || []) taken.add(p.name); }
+      const r = await T.mp.addTestPlayers(a.n, note, taken);
+      return `${r.added} existing players${r.created ? ` + ${r.created} test players by name` : ''}`;
+    },
+    async qtSplitArenas(a) {
+      const t = await T.data.loadTournament(a.from, 0);
+      const names = ((t && t.arenas) || []).filter(x => !x.tournamentArena || x.tournamentArena.status !== 'inactive').map(x => x.name);
+      if (!names.length) return 'group 1 has no games yet';
+      const P = counter(names.length); await T.mp.addArenas(names, text => P.tick(text));
+      return `${names.length} games`;
+    },
+    // item 128: read the changed settings in the group that was changed, then set them in the others
+    async readSettings(a) {
+      const vals = {};
+      for (const l of a.labels) vals[l] = await T.mp.readSetting(l);
+      const more = [];
+      for (const g of a.targets) for (const l of g.labels) {
+        const v = vals[l]; if (v == null) continue;
+        if (l === 'Scoring' && v === 'custom') { more.push({ tid: g.tid, page: 'overview', op: 'noop', label: `${g.name}: custom scoring - set it yourself` }); continue; }
+        more.push({ tid: g.tid, page: 'overview', op: 'setSetting', args: { label: l, value: v }, label: `${g.name}: ${l}` });
+      }
+      if (more.length) { job.steps.splice(job.i + 1, 0, ...more); await save(); }
+      return `${Object.keys(vals).length} setting${Object.keys(vals).length === 1 ? '' : 's'} read`;
+    },
+    async bracketSize(a) { try { const ch = await T.mp.setSetting('Bracket size', a.size); return ch ? `Bracket size ${a.size}` : `Bracket size already ${a.size}`; } catch (e) { return `Bracket size not set (${e.message}) - set it to ${a.size} on the finals' Overview`; } },
+    async setSetting(a) { const ch = await T.mp.setSetting(a.label, a.value); return ch ? `${a.label} updated` : `${a.label} already the same`; },
+    async linkArenas(a) {
+      try { const n = await T.mp.linkArenas(a.names); return `${n} linked`; }
+      catch (e) { return `not linked (${e.message}) - you can link them on the Overview: Linked arenas`; }   // (nice to have: never stops the task)
+    },
+    async renameTournament(a) { await T.mp.renameTournament(a.name); return `renamed to ${a.name}`; },
+    async splitLink(a) {
+      const k = 'split:build:' + a.key, b = await T.store.get(k, null);
+      if (!b || !b.finals || b.groups.length < 2) throw new Error('Split qualifying: a group or the finals was not created.');
+      await T.split.link(b.groups, b.finals, b.names);
+      await T.store.del(k);
+      // item 129: Match Play's own Linked arenas between the groups (never on the same machine at once)
+      // (item 139: the finals too - so any computer can tell they belong together)
+      if (a.full) { const full = x => (a.full || {})[x] || (a.full || {})[b.names[x]] || (b.full || {})[x] || b.names[x]; const more = b.groups.map((g, i) => ({ tid: g, page: 'overview', op: 'linkArenas', args: { names: [...b.groups.slice(i + 1), b.finals].map(full) }, label: `${b.names[g]}: Linked arenas with the other group${b.groups.length > 2 ? 's' : ''} and the finals` }));
+        if (more.length) { job.steps.splice(job.i + 1, 0, ...more); await save(); } }
+      return `${b.groups.length} groups linked to the finals`;
+    },
     async resolveTie(a) { await T.mp.resolveTie(a.from, a.names); if (a.key) await T.ties.markApplied(a.qid, a.key); },
     // TEST tournaments only: a random finishing order for every open game of the round that has its arena
     // a tiebreaker game Matchplay added (bracket finals): play it on the game the TD picked
@@ -378,13 +443,23 @@ TDP.jobs = (() => {
         const live = await T.store.get('job', null);   // stopped from another tab?
         if (!live || live.startedAt !== job.startedAt) { job = live; break; }
         const s = job.steps[job.i];
-        const here = T.routeTid() === s.tid && (T.routePage() === s.page || (s.page === 'overview' && T.routePage() === 'overview'));
+        if (job.stepI !== job.i) { job.stepI = job.i; job.stepAt = job.progAt = Date.now(); }   // (item 126: how long this step has been going)
+        // item 125: the Create new tournament page has no tournament in its address
+        if (s.page === 'new' && !/^\/tournaments\/new\/?$/.test(location.pathname)) {
+          job.log.push('Opening Create new tournament…'); job.progAt = Date.now(); await save();
+          let ok = false;
+          if (location.host === 'app.matchplay.events' && document.getElementById('app')) {
+            try { history.pushState(history.state, '', '/tournaments/new'); dispatchEvent(new PopStateEvent('popstate', { state: history.state })); ok = !!(await T.waitFor(() => (document.querySelector('main') || document).querySelector('#name'), 6000)); } catch (e) { ok = false; }
+          }
+          if (!ok) { location.assign('/tournaments/new'); return; }
+        }
+        const here = s.page === 'new' || (T.routeTid() === s.tid && (T.routePage() === s.page || (s.page === 'overview' && T.routePage() === 'overview')));
         if (!here) {
           // same tournament: use Matchplay's tab links (keeps the page loaded); otherwise load the page
           if (T.routeTid() === s.tid) await T.mp.goTab(s.tid, s.page);
           else {
             // another tournament: switch inside Matchplay's app (no page load); a full load only if that doesn't take
-            job.log.push(`Opening ${s.page} of tournament ${s.tid}…`); await save();
+            job.log.push(`Opening ${s.page} of tournament ${s.tid}…`); job.progAt = Date.now(); await save();
             const url = `/tournaments/${s.tid}/${s.page === 'overview' ? '' : s.page}`;
             let ok = false;
             if (location.host === 'app.matchplay.events' && document.getElementById('app')) {   // inside Matchplay's app (not a blank frame)
@@ -399,8 +474,7 @@ TDP.jobs = (() => {
         // page ready: Matchplay has drawn the tab's content
         await T.waitFor(() => { const m = document.querySelector('main'); return m && T.txt(m).length > 80; }, 8000);
         await T.sleep(250);
-        job.log.push(s.label || s.op); await save();
-        job.sub = null;
+        job.log.push(s.label || s.op); job.progAt = Date.now(); job.sub = null; await save();
         // every step has a time limit: a step that hangs stops with where it was, instead of spinning forever
         let timer = null;
         const limit = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`Timed out: ${s.label || s.op}${job && job.sub && job.sub.text ? ` (at: ${job.sub.text})` : ''}`)), STEP_LIMIT); });
@@ -458,5 +532,6 @@ TDP.jobs = (() => {
   // 0..1 across the whole task (steps + progress inside the current step)
   const fraction = j => { j = j || job; if (!j) return 0; const n = j.steps.length, sub = j.sub && j.sub.total ? j.sub.done / j.sub.total : 0; return Math.min(1, (Math.min(j.i, n) + (j.i < n ? sub : 0)) / n); };
 
-  return { afterLoad, runsHere, afterHandlers, init, start, cancel, resume, retry, active, mine, fraction, counter, running: () => running, get: () => job, on: f => listeners.add(f) };
+  const isBusyErr = e => /Another task is still running/.test((e && e.message) || String(e || ''));
+  return { isBusyErr, afterLoad, runsHere, afterHandlers, init, start, cancel, resume, retry, active, mine, fraction, counter, running: () => running, get: () => job, on: f => listeners.add(f) };
 })();

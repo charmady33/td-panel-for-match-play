@@ -34,8 +34,11 @@ TDP.deltest = (() => {
   function render() {
     if (T.isFrame) return;
     const row = onPage() && T.settings.token ? [...document.querySelectorAll('main div.mb-2.flex')].find(e => T.findBtn(e, /^Status/)) : null;
-    if (!row) { T.inpage.block('tdp-deltest', null); return; }
-    if (!list && !loadingList) load().then(render);
+    if (!row) { if (!onPage()) render.on = false; T.inpage.block('tdp-deltest', null); return; }
+    // 0.39.1: fresh on every visit to the page (it used to keep the list from the first visit - tournaments made since showed "None"),
+    // and again each minute while it's open
+    if (!render.on) { render.on = true; list = null; }
+    if (!loadingList && (!list || Date.now() - listAt > 60e3)) load(!list).then(render);
     const n = list ? list.length : null;
     T.inpage.block('tdp-deltest', row, 'before', `<div class="card" style="margin:0 0 12px"><div class="cb gap" style="align-items:center;flex-wrap:wrap">
       <span class="h flex1">Test tournaments</span>
@@ -105,7 +108,7 @@ label.row:first-child{border-top:0}`;
         <div>${cur.rows.map(r => `<label class="row"><input type="checkbox" data-id="${r.id}" ${cur.keep.has(r.id) ? '' : 'checked'}><span class="flex1"><b>${T.esc(r.name)}</b><div class="small">${r.date ? new Date(r.date).toLocaleDateString() : ''} · #${r.id}${r.isQual ? ' · qualifying (deleted after its finals)' : ''}</div></span>${badge(r.status)}</label>`).join('')}</div>
         <div class="mt"><div class="lab mb">Type <b>DELETE</b> to confirm</div><input type="text" data-f="typed" value="${T.esc(cur.typed)}" placeholder="DELETE" autocomplete="off" style="width:200px"></div>`;
     const keepFocus = host.shadowRoot.activeElement && host.shadowRoot.activeElement.dataset.f === 'typed';
-    host.shadowRoot.innerHTML = `<style>${CSS()}</style><div class="wrap${document.documentElement.classList.contains('dark') ? ' dark' : ''}"><div class="ov" data-act="bg"><div class="dlg">
+    host.shadowRoot.innerHTML = `<style>${CSS()}</style><div class="wrap${TDP.isDark() ? ' dark' : ''}"><div class="ov" data-act="bg"><div class="dlg">
       <div class="dh">Delete test tournaments</div><div class="db">${body}</div>
       <div class="df"><button class="btn sec" data-act="close">Cancel</button>${cur.rows && cur.rows.length ? `<button class="btn red" data-act="go" ${ok ? '' : 'disabled'}>Delete ${n} test tournament${n === 1 ? '' : 's'}</button>` : ''}</div></div></div></div>`;
     if (keepFocus) { const i = host.shadowRoot.querySelector('[data-f=typed]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }

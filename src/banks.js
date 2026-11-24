@@ -170,25 +170,6 @@ TDP.banks = (() => {
     }
   }
 
-  // time estimate per arena: live average from 3+ games, else past events, else era default
-  function estimates(arenas, live, past) {
-    return arenas.map(a => {
-      const era = eraOf(a), L = live[a.arenaId], P = past[(a.name || '').toLowerCase()];
-      let sec, src;
-      if (L && L.count >= 3) { sec = L.avg / 1000; src = `live (${L.count})`; }
-      else if (P && P.count) { sec = P.avg / 1000; src = `past (${P.count})`; }
-      else if (L && L.count) { sec = L.avg / 1000; src = `live (${L.count})`; }
-      else { sec = ERA_DEFAULT_SEC[era] || ERA_DEFAULT_SEC.Unknown; src = 'era estimate'; }
-      return { arenaId: a.arenaId, name: a.name, era, sec, src };
-    });
-  }
-
-  // pairs/usage from earlier rounds: rounds = [[ [name, name, ...], ... ], ...]  (banks per round)
-  // Banks are built once now (no per-round banks): which games shared a bank before doesn't matter (Clark), so
-  // nothing is remembered - empty maps keep the builder's options in place
-  function historyMaps() { return { avoid: new Map(), usage: new Map() }; }
-
-
   // Which bank each group plays this round, so players spread over every game:
   // a game a player hasn't played yet is good, playing it again costs more each time.
   // groups: [{ key, players: [id] }], banks: [{ key, names: [arena name] }], plays: Map("pid|name" -> count)
@@ -321,5 +302,5 @@ TDP.banks = (() => {
     });
   }
 
-  return { build, estimates, eraOf, cost, eraTargets, historyMaps, assignGroups, rankAssignments, pairKey, schedule, timeline, ERA_ORDER, ERA_DEFAULT_SEC };
+  return { build, eraOf, cost, eraTargets, assignGroups, rankAssignments, pairKey, schedule, timeline, ERA_ORDER, ERA_DEFAULT_SEC };
 })();

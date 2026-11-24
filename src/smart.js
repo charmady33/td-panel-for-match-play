@@ -1,20 +1,22 @@
 // "Any category (game time)": an extra choice in Matchplay's Start next round → Limit arenas to… dropdown.
 // The round starts with "Don't draw arenas"; then every game of every group gets its arena from here, by these
-// rules (most important first, item 105):
+// rules (most important first):
 //   1. no machine used by two groups at the same time (estimated from game times; a group waits rather than clash)
 //   2. nobody plays the same game twice in one round
-//   3. nobody plays a game they played in an earlier round, unless nothing else fits; a 3rd play of the same game
-//      is blocked hardest; a repeat goes to the player in the group who has repeated the least so far
+//   3. every game played about equally across the qualifying (counts within 1)
 //   4. groups finish at about the same time (long games balanced; extra machines: longest sit out first)
 //   5. a group's games spread over the eras
-//   6. every game played about equally (only a tiebreaker) Also: a machine that goes down is replaced in the banks that hold it (down()).
+// On a finals (item 151, picked by the TD for a round): the same, with the finals' own earlier rounds, and the machines
+// being played right now in the other finals left out.
+// A game a player already played earlier is avoided; when it can't be, the repeat goes to the player in the group
+// who has repeated the least so far. Also: a machine that goes down is replaced in the banks that hold it (down()).
 var TDP = window.TDP || (window.TDP = {});
 
 TDP.smart = (() => {
   const T = TDP;
   const VALUE = 'tdp-gt', LABEL = 'Any category (game time) · TD Panel';
   const BUFFER = 60;   // seconds between one group leaving a machine and the next starting it
-  const W = { wait: 40, repeat: 1e6, repeatEach: 1500, repeatMore: 2e7, equal: 1000, era: 120, len: 0.2, spread: 1, span: 0.5, roundDup: 1e9, pair: 1e7, b2b: 3e7, longWait: 4000, recent: 600, quota: 15000, target: 6, equalAll: 0 };   // item 105: repeats far above everything but a clash/same-round dup; equal plays last
+  const W = { wait: 40, repeat: 2500, repeatEach: 1500, repeatMore: 2500, equal: 12000, era: 120, len: 0.2, spread: 1, span: 0.5, roundDup: 1e7, pair: 5e6, b2b: 1e5, recent: 600, quota: 15000, target: 6, equalAll: 50000 };
 
   function rngFrom(seed) {
     let a = (seed >>> 0) || 1;
@@ -70,11 +72,7 @@ TDP.smart = (() => {
       if (!open.length) break;
       const tmin = Math.min(...open.map(x => x.t));
       const now = open.filter(x => x.t <= tmin + 1e-6);
-      // item 105: the group with the fewest games left that none of its players has played picks first
-      // (most constrained first); ties, and every other try, at random
-      const freeFor = x => arenas.filter(a => !x.used.has(a.arenaId) && !x.g.players.some(p => (played[p] || {})[a.arenaId])).length;
-      let cur = now[Math.floor(rng() * now.length)];
-      if (now.length > 1 && rng() < 0.5) { const f = now.map(freeFor), m = Math.min(...f), tied = now.filter((x, i) => f[i] === m); cur = tied[Math.floor(rng() * tied.length)]; }
+      const cur = now[Math.floor(rng() * now.length)];
       const slot = cur.g.slots[cur.k];
       let pick = null, extra = 0;
       if (slot.arenaId != null) {   // already has an arena (set by hand, or a retry): keep it
@@ -87,7 +85,7 @@ TDP.smart = (() => {
         for (const a of arenas) {
           const m = mins[eraOf(a)];
           const s = startAt(a.arenaId, cur.t, a.sec), wait = s - cur.t;
-          let c = wait * W.wait + Math.max(0, wait - 300) * W.longWait;   // item 105: a wait over 5 min costs more than a repeat
+          let c = wait * W.wait;
           if (cur.used.has(a.arenaId)) c += W.roundDup;
           // item 103: a player never gets the same set of games as in an earlier round (last game of the group's round)
           if (!left && cur.used.size && samePair(inp, cur.g.players, [...cur.used, a.arenaId])) c += W.pair;
@@ -101,7 +99,7 @@ TDP.smart = (() => {
           const d = (plays[a.arenaId] || 0) + (planned[a.arenaId] || 0) - m;
           c += W.equal * d * d;
           const dAll = (plays[a.arenaId] || 0) + (planned[a.arenaId] || 0) - minAll;   // across eras: no game gets a 2nd extra play before the others caught up
-          if (dAll >= 1 && W.equalAll) c += W.equalAll * dAll * dAll;
+          if (dAll >= 1) c += W.equalAll * dAll * dAll;
           c += W.era * cur.eras.filter(e => e === a.era).length;
           const over = (eraCount[eraOf(a)] || 0) + 1 - Math.ceil(quota[eraOf(a)] - 1e-9); if (over > 0) c += W.quota * over;
           c += W.target * Math.abs(cur.sum + a.sec + left * avgSlot - target);
@@ -126,6 +124,7 @@ TDP.smart = (() => {
         }
         if (!pick.fixed && cur.k === cur.g.slots.length - 1 && cur.used.size && samePair(inp, cur.g.players, [...cur.used, a.arenaId])) notes.push(`${label} gets a set of games a player had before - nothing else fit`);
         if (pick.wait > 30) notes.push(`${label} waits about ${Math.round(pick.wait / 60)} min for ${a.name}`);
+        if (pick.d >= 1) notes.push(`${a.name} gets an extra play (others caught up later)`);
       }
       for (const p of cur.g.players) { played[p] = played[p] || {}; played[p][a.arenaId] = (played[p][a.arenaId] || 0) + 1; }
       planned[a.arenaId] = (planned[a.arenaId] || 0) + 1;
@@ -171,8 +170,23 @@ TDP.smart = (() => {
     const had = {}; for (const [k, ids] of Object.entries(per)) { if (ids.length < 2) continue; const p = k.split('|')[0]; (had[p] = had[p] || []).push(pairKey(ids)); }
     return { groups, arenas, played, plays, names, ago, sets: had };
   }
+  // item 151: on a finals, the machines being played right now in the other finals (A and B at once) - lowercase names
+  async function siblingArenas(D) {
+    const out = new Set(); if (!isFinals(D)) return out;
+    for (const f of (D.finals || []).filter(x => x.tid !== D.tid && x.t && !T.isDone(x.t))) {
+      try {
+        const rs = T.data.arr(T.data.unwrap(await T.api.get(`/tournaments/${f.tid}/rounds`, 8e3)));
+        const r = rs.filter(x => String(x.status) !== 'completed').sort((a, b) => (b.index ?? b.roundId) - (a.index ?? a.roundId))[0]; if (!r) continue;
+        const am = T.data.arenaMap(f.t);
+        for (const g of await T.api.all(`/tournaments/${f.tid}/games?round=${r.roundId}`, 8e3)) if (!g.bye && g.arenaId != null && !T.timing.isDone(g)) { const n = String((am[g.arenaId] || {}).name || '').toLowerCase(); if (n) out.add(n); }
+      } catch (e) { /* that finals isn't readable now */ }
+    }
+    return out;
+  }
   async function make(D, roundGames, round) {
-    const est = T.bankplan.estimates(D, T.tstate[D.tid] || {}, await T.bankplan.extras(D));
+    let est = T.bankplan.estimates(D, T.tstate[D.tid] || {}, await T.bankplan.extras(D));
+    const busy = await siblingArenas(D), left = est.filter(a => !busy.has(String(a.name || '').toLowerCase()));
+    if (busy.size && left.length) est = left;   // (every machine busy over there: use them all rather than nothing)
     const inp = input(D, round, roundGames, est);
     if (!inp.arenas.length) throw new Error('No arenas to use (all disabled or set to never).');
     return { inp, res: plan(inp, { seed: Date.now() % 1e9 }) };
@@ -199,15 +213,14 @@ TDP.smart = (() => {
       const t = T.rounds.typeOf(D), v = T.rounds.startValue(t);
       if (t && t !== 'smart' && v != null && sel.value !== v && [...sel.options].some(o => o.value === v)) T.setVal(sel, v);
     }
-    if (isFinals(D)) return;
-    if (!sel.querySelector(`option[value="${VALUE}"]`)) {
+    if (!sel.querySelector(`option[value="${VALUE}"]`)) {   // (item 151: finals too - picked by the TD only)
       const o = document.createElement('option'); o.value = VALUE; o.textContent = LABEL; o.dataset.tdp = '1';
       sel.insertBefore(o, sel.options[1] || null);
       // Matchplay never hears about our choice (it would not know it); its own choices go through as usual
       const block = e => { if (sel.value === VALUE) e.stopImmediatePropagation(); };
-      sel.addEventListener('change', e => { want.set(d, sel.value === VALUE); if (!(T.tstate[D.tid] || {}).roundType) T.saveT(D.tid, { smartArenas: sel.value === VALUE }); hint(d, sel); block(e); });   // (with a "New rounds use" default, a pick here is just for this round)
+      sel.addEventListener('change', e => { want.set(d, sel.value === VALUE); if (!(T.tstate[D.tid] || {}).roundType && !isFinals(D)) T.saveT(D.tid, { smartArenas: sel.value === VALUE }); hint(d, sel); block(e); });   // (with a "New rounds use" default, a pick here is just for this round)
       sel.addEventListener('input', block);
-      if (T.rounds.typeOf(D) === 'smart') want.set(d, true);
+      if (T.rounds.typeOf(D) === 'smart') want.set(d, true);   // (never on a finals: typeOf)
       d.addEventListener('click', onClick, true);
       clearInterval(poll); poll = setInterval(() => { const y = startDialog(); if (!y) { clearInterval(poll); return; } if (want.get(y.d) && y.sel.value !== VALUE) y.sel.value = VALUE; hint(y.d, y.sel); }, 300);
     }
@@ -220,7 +233,9 @@ TDP.smart = (() => {
     if (el) return;
     el = document.createElement('div'); el.id = 'tdp-smart-hint'; el.dataset.tdp = '1';
     el.style.cssText = 'font-size:12px;line-height:1.4;margin-top:6px;color:#4f46e5';
-    el.textContent = 'TD Panel gives every game its arena right after the round starts: no two groups on a machine at once, no game twice in a round, no repeats of earlier games when anything else fits, groups finishing together, eras mixed, and plays per game evened out last.';
+    el.textContent = isFinals(T.data.D)
+      ? 'TD Panel gives every game its arena right after the round starts: games the group\'s players haven\'t played yet in this finals, a different machine for each game, none being played in the other finals right now, groups finishing together.'
+      : 'TD Panel gives every game its arena right after the round starts: no two groups on a machine at once, no game twice for a player, every game played equally, groups finishing together.';
     sel.parentElement.appendChild(el);
   }
   // any Start round from this computer: the TD picked it - a round started here is never "redone"
@@ -241,7 +256,7 @@ TDP.smart = (() => {
     await T.sleep(200);
     passing = true; try { b.click(); } finally { passing = false; }
     await T.waitFor(() => !startDialog(), 15000, 100);
-    await T.saveT(tid, { smartArenas: true });
+    if (!isFinals(D)) await T.saveT(tid, { smartArenas: true });   // (a finals: just this round - auto close/start stays as it is, item 151)
     try { await T.jobs.start('Assign arenas by game time', [{ tid, page: 'matches', op: 'smartPlan', args: { tid, publish }, label: 'Working out the arenas' }]); }
     catch (err) { T.panel.say(err.message || String(err), 'err'); }
   }
@@ -380,10 +395,10 @@ TDP.smart = (() => {
     if (!D.qual || T.isFrame) return false;
     const st = T.tstate[D.tid] || {}, seen = st.arenaSeen || null, now = {};
     for (const a of D.t.arenas || []) now[a.arenaId] = isDown(a) ? 0 : 1;
-    if (JSON.stringify(seen) !== JSON.stringify(now)) await T.saveT(D.tid, { arenaSeen: now });
-    if (!seen) return false;   // first look: nothing changed yet
+    const mark = () => JSON.stringify(seen) !== JSON.stringify(now) ? T.saveT(D.tid, { arenaSeen: now }) : null;
+    if (!seen) { await mark(); return false; }   // first look: nothing changed yet
     const changed = Object.keys(now).filter(id => id in seen && seen[id] !== now[id]);
-    if (!changed.length) return false;
+    if (!changed.length) { await mark(); return false; }
     const fam = [{ tid: D.qual.tournamentId, t: D.qual }, ...(D.finals || []).map(f => ({ tid: f.tid, t: f.t }))].filter(x => x.tid !== D.tid && x.t && !T.isDone(x.t));   // (completed events are left alone)
     const steps = [];
     for (const id of changed) {
@@ -393,8 +408,9 @@ TDP.smart = (() => {
         steps.push({ tid: x.tid, page: 'arenas', op: 'arenaStatus', args: { arenaId: +id, active, name, tname: x.t.name || ('#' + x.tid) }, label: `${active ? 'Turning on' : 'Turning off'} ${name} in ${x.t.name || '#' + x.tid}` });
       }
     }
-    if (!steps.length) return false;
-    try { await T.jobs.start(`${steps.length === 1 ? steps[0].args.name : 'Games'} ${steps[0].args.active ? 'back on' : 'off'} in the other events too`, steps); return true; } catch (e) { return false; }
+    if (!steps.length) { await mark(); return false; }
+    // (item 130: remembered as done only once the task has really started - refused = tried again when the running one ends)
+    try { await T.jobs.start(`${steps.length === 1 ? steps[0].args.name : 'Games'} ${steps[0].args.active ? 'back on' : 'off'} in the other events too`, steps); await mark(); return true; } catch (e) { return false; }
   }
   // item 94: a finals gets every active arena of its qualifying by itself (Matchplay's "Add from qualifying" can miss some)
   async function famArenas(D) {
@@ -404,14 +420,13 @@ TDP.smart = (() => {
     if (!names.length) return false;
     const st = T.tstate[D.tid] || {}, sig = names.slice().sort().join('|');
     if (st.arenaCopySig === sig && Date.now() - (st.arenaCopyAt || 0) < 30 * 60e3) return false;   // tried already: not again and again
-    await T.saveT(D.tid, { arenaCopySig: sig, arenaCopyAt: Date.now() });
-    try { await T.jobs.start(`Copy ${names.length} arena${names.length === 1 ? '' : 's'} from qualifying`, [{ tid: D.tid, page: 'arenas', op: 'copyArenas', args: { names }, label: `Adding ${names.length} arena${names.length === 1 ? '' : 's'} from ${D.qual.name || 'qualifying'}` }]); return true; } catch (e) { return false; }
+    try { await T.jobs.start(`Copy ${names.length} arena${names.length === 1 ? '' : 's'} from qualifying`, [{ tid: D.tid, page: 'arenas', op: 'copyArenas', args: { names }, label: `Adding ${names.length} arena${names.length === 1 ? '' : 's'} from ${D.qual.name || 'qualifying'}` }]); await T.saveT(D.tid, { arenaCopySig: sig, arenaCopyAt: Date.now() }); return true; } catch (e) { return false; }
   }
   let downBusy = false;
   async function downCheck() {
     const D = T.data.D;
     // (item 91: before the event starts too; item 96: with or without banks)
-    if (T.isFrame || downBusy || !D || !D.t || !D.isTD || T.isDone(D.t) || T.jobs.active()) return;   // (completed: nothing changes by itself)
+    if (T.isFrame || downBusy || !D || !D.t || !D.isTD || T.isDone(D.t) || !T.isRecent(D) || T.jobs.active()) return;   // (completed, or an old event never completed - item 153: nothing changes by itself)
     if (D.tid === T.routeTid() && await famSync(D)) return;   // (the window follows once that's done)
     if (D.tid === T.routeTid() && await famArenas(D)) return;
     const am = T.data.arenaMap(D.t), usesBanks = /bank/i.test(D.t.arenaAssignment || '');
@@ -432,7 +447,7 @@ TDP.smart = (() => {
         const items = loose.map(g => { const o = looseFits(D, g, est, rg)[0]; return o && { gameId: g.gameId, arenaId: o.id, name: o.name, group: g.set === 9999 ? 'Tiebreaker' : g.set + 1, index: g.index ?? 0 }; }).filter(Boolean);
         if (items.length) await T.jobs.start('A machine is down: moving its games', [{ tid, page: 'matches', op: 'smartAssign', args: { tid, roundId: r.roundId, items, change: true }, label: `Moving ${items.length} game${items.length === 1 ? '' : 's'} off the down machine` }]);
       }
-    } catch (e) { T.warn('downCheck', e); }
+    } catch (e) { if (T.jobs.isBusyErr(e)) await T.saveT(D.tid, { downSig: null }); else T.warn('downCheck', e); }   // (item 130: refused = tried again when the running task ends)
     finally { downBusy = false; }
   }
 
@@ -463,7 +478,7 @@ TDP.smart = (() => {
     }).join('');
     const moving = downGames(D, pv.roundGames, pv.changes.filter(c => !c.none).map((c, k) => { const o = pvChoice(c, pv.changes.indexOf(c)); return { ...c, repl: o.name, replId: o.id }; }));
     pvHost.shadowRoot.innerHTML = `<style>${T.panel.CSS}:host{all:initial}.ov{position:fixed;inset:0;background:rgba(17,24,39,.5);z-index:2147483000;display:flex;align-items:flex-start;justify-content:center;padding:7vh 16px;overflow:auto}.dlg{background:var(--card);border-radius:8px;box-shadow:0 20px 40px rgba(0,0,0,.25);width:640px;max-width:100%;font-family:ui-sans-serif,system-ui,sans-serif;font-size:14px;color:var(--text)}.dh{padding:16px 20px 8px;font-size:18px;font-weight:500}.db{padding:4px 20px 16px}.df{background:var(--head);padding:12px 20px;display:flex;justify-content:flex-end;gap:8px;border-radius:0 0 8px 8px}td{vertical-align:top;padding:6px 4px;border-top:1px solid var(--line)}</style>
-      <div class="wrap${document.documentElement.classList.contains('dark') ? ' dark' : ''}"><div class="ov"><div class="dlg"><div class="dh">${Object.keys(by).map(T.esc).join(', ')} ${Object.keys(by).length === 1 ? 'is' : 'are'} going down</div><div class="db">
+      <div class="wrap${TDP.isDark() ? ' dark' : ''}"><div class="ov"><div class="dlg"><div class="dh">${Object.keys(by).map(T.esc).join(', ')} ${Object.keys(by).length === 1 ? 'is' : 'are'} going down</div><div class="db">
       <div class="small mb">${Object.entries(by).filter(([, cs]) => cs.length).map(([d, cs]) => `${T.esc(d)} is in ${cs.map(c => `${T.esc(c.bank)} (game ${c.pos + 1})`).join(' and ')}`).join('. ')}${pv.changes.length ? '. ' : ''}${pv.loose.length ? `${pv.loose.length} game${pv.loose.length === 1 ? ' is' : 's are'} waiting on or being played on it. ` : ''}★ = best fit (${pv.changes.length ? 'banks: not busy in another bank then, same era, keeps bank times even, games in the fewest banks' : 'same era, a similar game time, not busy right now, not one the group plays this round or played last round'}). Pick another if you like.</div>
       <table>${rows}${pv.loose.map((x, k) => { const v = pv.lpick[k] || 'best', o = x.options[0];
         return `<tr><td><b>${pvMax() ? T.esc(vsOf(x.g)) : x.g.set === 9999 ? 'Tiebreaker' : 'Group ' + (x.g.set + 1)}</b><div class="small">${pvMax() ? '' : `game ${(x.g.index ?? 0) + 1} · `}on ${T.esc(x.down)}</div></td><td><select data-l="${k}" style="width:100%"><option value="best"${v === 'best' ? ' selected' : ''}>★ Best: ${T.esc(o.name)} (${o.era}, ~${Math.round(o.sec / 60)} min)${o.busy ? ' - busy right now' : ''}</option><option value="random"${v === 'random' ? ' selected' : ''}>Random (any free game that fits)</option>${x.options.slice(1).map(c => `<option value="${c.id}"${String(v) === String(c.id) ? ' selected' : ''}>${T.esc(c.name)} (${c.era}, ~${Math.round(c.sec / 60)} min)${c.busy ? ' - busy right now' : ''}${c.last ? ' - played last round' : ''}</option>`).join('')}</select></td></tr>`; }).join('')}</table>
@@ -491,5 +506,5 @@ TDP.smart = (() => {
     catch (err) { T.panel.say(err.message || String(err), 'err'); }
   }
 
-  return { VALUE, plan, input, make, roundToFill, fillSteps, decorate, downPlan, clashPlan, downGames, downCheck, isDown };
+  return { VALUE, plan, input, make, siblingArenas, roundToFill, fillSteps, decorate, downPlan, clashPlan, downGames, downCheck, isDown };
 })();

@@ -18,12 +18,25 @@ TDP.ifpa = (() => {
     ladder: 'Ladder elimination bracket', amazingrace: 'Amazing Race', best_game: 'Best game', card_best_game: 'Card-based best game', golf: 'Pingolf', bowling: 'Pinbowling',
   };
   const DIRECT = new Set(['matchplay', 'group_matchplay', 'round_robin', 'double_round_robin', 'manual_matchplay', 'target']);
+  const POINTS = new Set([...DIRECT, 'max_matchplay', 'pace_matchplay', 'frenzy']);   // standings by points: equal points = tied
   const arr = j => Array.isArray(j) ? j : (j && Array.isArray(j.data) ? j.data : []);
   const done = t => t && String(t.status) === 'completed';
   const ts = v => { const t = Date.parse(v); return isFinite(t) ? t : null; };
 
   // ---------- the family: qualifying + its finals (A, B, C...) ----------
+  // item 154: split qualifying = one event - every group, then the finals (the groups are loaded in the background)
+  const groupT = {};
   function family(D) {
+    const sp = D.split && D.split.groups && D.split.groups.length > 1 ? D.split : null;
+    if (sp) {
+      const tOf = id => (id === D.tid ? D.t : groupT[id] || null);
+      for (const id of sp.groups) if (!tOf(id) && !groupT['_' + id]) { groupT['_' + id] = 1; T.data.loadTournament(id, 60e3).then(t => { groupT[id] = t; render(T.data.D); }).catch(() => { delete groupT['_' + id]; }); }
+      const groups = sp.groups.map(id => ({ tid: id, t: tOf(id), name: T.split.nameOf(sp, id, tOf(id)) }));
+      const finals = (D.finals || []).filter(f => f.t);
+      const all = [...groups.map(g => g.t).filter(Boolean), ...finals.map(f => f.t)];
+      const completedAt = Math.max(0, ...all.map(t => ts(t.completedAt) || 0));
+      return { qual: groups[0].t || D.t, finals, all, groups, split: sp, ready: groups.every(g => done(g.t)) && finals.length > 0 && finals.every(f => done(f.t)), completedAt: completedAt || null, qid: sp.groups[0] };
+    }
     const qual = D.qual || D.t, finals = (D.finals || []).filter(f => f.t).sort((a, b) => a.linkIndex - b.linkIndex);
     const all = [qual, ...finals.map(f => f.t)];
     const completedAt = Math.max(...all.map(t => ts(t.completedAt) || 0));
@@ -51,6 +64,18 @@ TDP.ifpa = (() => {
     return { t, standings, rounds, games, gtb, pm: T.data.playerMap(t) };
   }
 
+  // item 154: every group as one qualifying - standings of all (each row knows its group), the first group's rounds and
+  // games for meaningful games (the groups play the same format; a difference is flagged), players from every group
+  async function loadSplit(F) {
+    const Gs = [];
+    for (const g of F.groups) { const t = g.t || await T.data.loadTournament(g.tid, 60e3); const X = await load(t); X.name = g.name; X.tid = g.tid; Gs.push(X); }
+    const seen = {}, twice = [];
+    for (const X of Gs) for (const id of new Set([...X.standings.map(r => r.playerId), ...(X.t.players || []).map(p => p.playerId)])) { if (seen[id] && seen[id] !== X.tid) twice.push((X.pm[id] || {}).name || id); seen[id] = X.tid; }
+    const Q = { ...Gs[0], standings: Gs.flatMap(X => X.standings.map(r => ({ ...r, group: X.tid }))), pm: Object.assign({}, ...Gs.map(X => X.pm)), groups: Gs, twice: [...new Set(twice)] };
+    Q.t = { ...Gs[0].t, players: Gs.flatMap(X => X.t.players || []) };
+    return Q;
+  }
+
   // ---------- 1. results ----------
   // finals places first (A, then B, C...), then everyone else by qualifying position; ties share the place
   // and the next place skips (1, 1, 3); players who played no games are left out
@@ -71,11 +96,21 @@ TDP.ifpa = (() => {
       const rows = [...f.standings].filter(r => r.gamesPlayed !== 0).map(r => tb.has(r.playerId) ? { ...r, position: r.position + tb.get(r.playerId) / 100 } : r).sort((a, b) => a.position - b.position);
       add(rows, { ...Q.pm, ...f.pm }, f.label);
     }
-    const qrows = [...Q.standings].sort((a, b) => a.position - b.position).filter(r => {
+    const qrows0 = [...Q.standings].sort((a, b) => a.position - b.position).filter(r => {
       if (used.has(r.playerId)) return false;
       if (r.gamesPlayed === 0) { left.push((Q.pm[r.playerId] || {}).name || r.playerId); return false; }
       return true;
     });
+    // item 154: below the finals, players on the same points in their group share a place - a tiebreaker only decides
+    // who makes the finals (Match Play gives its losers separate places); split qualifying: the same group place is a tie
+    const byPts = POINTS.has(Q.t.type);
+    const eff = new Map(); const grp = {};
+    qrows0.forEach(r => (grp[r.group || 0] = grp[r.group || 0] || []).push(r));
+    for (const rows of Object.values(grp)) for (const r of rows) {
+      const same = byPts && r.points != null ? rows.filter(x => x.points != null && Number(x.points) === Number(r.points)) : [r];
+      eff.set(r, Math.min(...same.map(x => x.position)));
+    }
+    const qrows = qrows0.map(r => ({ ...r, position: eff.get(r) })).sort((a, b) => a.position - b.position);
     add(qrows, Q.pm, Fs.length ? 'Qualifying' : '');
     // checks
     const missing = lines.filter(l => !l.ifpa);
@@ -83,6 +118,7 @@ TDP.ifpa = (() => {
     const seen = {}; lines.forEach(l => { if (l.ifpa) (seen[l.ifpa] = seen[l.ifpa] || []).push(l.name); });
     const dup = Object.entries(seen).filter(([, n]) => n.length > 1);
     if (dup.length) checks.push({ kind: 'err', text: 'Same IFPA number on more than one player: ' + dup.map(([id, n]) => `#${id} (${n.join(', ')})`).join('; ') });
+    if (Q.twice && Q.twice.length) checks.push({ kind: 'err', text: `In more than one qualifying group: ${Q.twice.join(', ')}.` });
     const qset = new Set(Q.standings.map(r => r.playerId)), outsiders = lines.filter(l => l.from && l.from !== 'Qualifying' && !qset.has(l.pid));
     if (outsiders.length) checks.push({ kind: 'warn', text: `In finals but not in qualifying: ${outsiders.map(l => l.name).join(', ')}.` });
     const played = Q.standings.filter(r => r.gamesPlayed !== 0).length;
@@ -111,14 +147,28 @@ TDP.ifpa = (() => {
   const n1 = v => Math.round(v * 10) / 10;
   const tableLookup = (tbl, n) => { for (const [lo, hi, v] of tbl) if (n >= lo && n <= hi) return v; return null; };
   const STRIKES = { 4: [[4, 4, 5], [5, 5, 6], [6, 6, 7], [7, 7, 8], [8, 10, 9], [11, 1e9, 10]], 3: [[3, 3, 3], [4, 5, 4], [6, 1e9, 5]], 2: [[2, 2, 1], [3, 1e9, 2]] };
+  // IFPA TGP guide tables (item 156: complete, checked 2026-11; the single elimination ones also match gameboy9's calculator)
   const BRACKET = {
     1: [[4, 5, 2], [6, 11, 3], [12, 22, 4], [23, 45, 5], [46, 91, 6], [92, 189, 7], [190, 350, 8]],
-    3: [[4, 4, 5], [5, 6, 6], [7, 7, 7], [8, 10, 8], [11, 13, 9], [14, 18, 10], [19, 24, 11], [25, 31, 12], [32, 42, 13], [43, 55, 14], [56, 73, 15], [74, 97, 16], [98, 127, 17], [128, 168, 18]],
-    5: [[4, 4, 8], [5, 5, 9], [6, 6, 10], [7, 7, 11], [8, 8, 12], [9, 10, 13], [11, 12, 14], [13, 14, 15], [15, 17, 16], [18, 20, 17], [21, 24, 18], [25, 29, 19], [30, 34, 20]],
+    3: [[4, 4, 5], [5, 6, 6], [7, 7, 7], [8, 10, 8], [11, 13, 9], [14, 18, 10], [19, 24, 11], [25, 31, 12], [32, 42, 13], [43, 55, 14], [56, 73, 15], [74, 97, 16], [98, 127, 17], [128, 168, 18], [169, 222, 19], [223, 294, 20]],
+    5: [[4, 4, 8], [5, 5, 9], [6, 6, 10], [7, 7, 11], [8, 8, 12], [9, 10, 13], [11, 12, 14], [13, 14, 15], [15, 17, 16], [18, 20, 17], [21, 24, 18], [25, 29, 19], [30, 34, 20], [35, 41, 21], [42, 49, 22], [50, 58, 23], [59, 69, 24], [70, 82, 25]],
     7: [[4, 4, 11], [5, 5, 13], [6, 6, 14], [7, 7, 15], [8, 9, 17], [10, 10, 18], [11, 11, 19], [12, 13, 20], [14, 15, 21], [16, 17, 22], [18, 19, 23], [20, 21, 24], [22, 24, 25]],
   };
-  const DOUBLE = { 1: [[4, 7, 5], [8, 15, 6], [16, 31, 7], [32, 63, 8], [64, 127, 9]], 3: [[4, 4, 11], [5, 5, 12], [6, 7, 13], [8, 9, 14], [10, 12, 15], [13, 17, 16], [18, 22, 17], [23, 29, 18], [30, 39, 19], [40, 51, 20]], 5: [[4, 4, 18], [5, 5, 19], [6, 6, 20], [7, 7, 21], [8, 8, 22], [9, 10, 23], [11, 12, 24], [13, 14, 25]] };
+  // winners bracket best-of / losers bracket best-of
+  const DOUBLE = {
+    '1/1': [[4, 7, 5], [8, 15, 6], [16, 31, 7], [32, 63, 8], [64, 127, 9], [128, 255, 10], [256, 511, 11]],
+    '3/1': [[4, 4, 8], [5, 9, 9], [10, 19, 10], [20, 38, 11], [39, 76, 12], [77, 152, 13], [153, 304, 14], [305, 608, 15]],
+    '3/3': [[4, 4, 11], [5, 5, 12], [6, 7, 13], [8, 9, 14], [10, 12, 15], [13, 17, 16], [18, 22, 17], [23, 29, 18], [30, 39, 19], [40, 51, 20], [52, 68, 21], [69, 90, 22], [91, 119, 23], [120, 157, 24], [158, 207, 25]],
+    '5/1': [[4, 5, 12], [6, 11, 13], [12, 22, 14], [23, 45, 15], [46, 90, 16], [91, 181, 17], [182, 362, 18], [363, 724, 19]],
+    '5/3': [[4, 4, 15], [5, 6, 16], [7, 7, 17], [8, 10, 18], [11, 13, 19], [14, 18, 20], [19, 24, 21], [25, 31, 22], [32, 42, 23], [43, 55, 24], [56, 73, 25]],
+    '5/5': [[4, 4, 18], [5, 5, 19], [6, 6, 20], [7, 7, 21], [8, 8, 22], [9, 10, 23], [11, 12, 24], [13, 14, 25]],
+  };
 
+  // strikes to be out: from the standings if Match Play shows them (the most any eliminated player has), else unknown
+  function strikesGuess(X) {
+    const v = X.standings.map(r => Number(r.strikes != null ? r.strikes : r.points)).filter(x => Number.isInteger(x) && x > 0 && x < 30);
+    return v.length ? Math.max(...v) : null;
+  }
   // one tournament's meaningful games: { mg (null = TD enters it), math: [lines], flags: [text], bye: bool, info }
   function mgOf(X) {
     const t = X.t, type = t.type, R = roundInfo(X), out = { mg: null, math: [], flags: [], R };
@@ -140,14 +190,36 @@ TDP.ifpa = (() => {
       out.mg = n1(avgPlayed / 2);
       out.math.push(`average ${n1(avgPlayed)} matches played ÷ 2 = ${out.mg}`);
     } else if (type === 'knockout' || type === 'group_knockout') {
-      const size = R.length ? Math.max(2, Math.min(4, Math.round(R.reduce((s, x) => s + x.size, 0) / R.length))) : 2;
-      out.mg = tableLookup(STRIKES[size], players);
-      out.math.push(`IFPA strikes table, ${size}-player groups, ${players} players = ${out.mg}`);
-      out.flags.push('Strike formats are graded with IFPA\'s strikes calculator (strikestgp.slapsave.com). Check this number there.');
+      // item 155: IFPA grades strikes with its simulation calculator - the same method, run here (T.strikesim)
+      const size = R.length ? Math.max(2, Math.min(4, Math.round(R.reduce((sm, x) => sm + x.size, 0) / R.length))) : 4;
+      // Match Play's own strike settings when it has them (strike count, strike type, 3-player groups); else the TD's pick
+      const mp = T.strikesim.fromMatchPlay(t), left = X.left || 1;
+      if (mp) {
+        const g = mp.group || size, sim = T.strikesim.run({ players, group: g, strikes: mp.strikes, dist: mp.dist, left });
+        out.mg = sim.mg;
+        out.math.push(`Strikes calculator method, 10,000 simulated events: ${players} players, ${g}-player groups, out at ${mp.strikes} strikes, ${mp.name}${left > 1 ? `, until ${left} remain` : ''} → ${sim.rounds} rounds on average = ${sim.mg}`);
+        out.strk = { tid: t.tournamentId, size: g, strikes: mp.strikes, left, fromMp: true, link: T.strikesim.link({ players, group: g, strikes: mp.strikes, dist: mp.dist, left }) };
+      } else {
+        const k = X.strk || {}, guess = strikesGuess(X), n = +k.strikes || guess || 3, st = T.strikesim.TYPES[k.type] ? k.type : 'fair';
+        const sim = T.strikesim.run({ players, group: size, strikes: n, type: st, left });
+        out.mg = sim.mg;
+        out.math.push(`Strikes calculator method, 10,000 simulated events: ${players} players, ${size}-player groups, ${n} strikes, ${T.strikesim.TYPES[st].name}${left > 1 ? `, until ${left} remain` : ''} → ${sim.rounds} rounds on average = ${sim.mg}`);
+        out.strk = { tid: t.tournamentId, size, strikes: n, type: st, left, guessed: !k.strikes && !!guess, link: T.strikesim.link({ players, group: size, strikes: n, type: st, left }) };
+      }
     } else if (type === 'bracket' || type === 'double_bracket') {
       const bo = [1, 3, 5, 7].includes(t.gamesPerRound) ? t.gamesPerRound : 1;
-      out.mg = tableLookup((type === 'bracket' ? BRACKET : DOUBLE)[bo] || [], players);
-      out.math.push(`IFPA ${type === 'bracket' ? 'bracket' : 'winners/losers bracket'} table, best of ${bo}, ${players} players = ${out.mg == null ? '?' : out.mg}`);
+      if (type === 'bracket') {
+        out.mg = tableLookup(BRACKET[bo] || [], players);
+        out.math.push(`IFPA single elimination table, best of ${bo}, ${players} players = ${out.mg == null ? '?' : out.mg}`);
+      } else {
+        // item 156: the losers bracket can be shorter than the winners (best of 3 / best of 1…) - Match Play's setting if it
+        // has one, else the TD's pick on this page, else the same as the winners
+        const lb = [1, 3, 5].includes(+(X.losersBo || t.losersGamesPerRound || t.gamesPerRoundLosers)) ? +(X.losersBo || t.losersGamesPerRound || t.gamesPerRoundLosers) : Math.min(bo, 5);
+        out.mg = tableLookup(DOUBLE[`${Math.min(bo, 5)}/${Math.min(lb, bo, 5)}`] || [], players);
+        out.math.push(`IFPA double elimination table, winners best of ${Math.min(bo, 5)}, losers best of ${Math.min(lb, bo, 5)}, ${players} players = ${out.mg == null ? '?' : out.mg}`);
+        out.dbl = { tid: t.tournamentId, w: Math.min(bo, 5), l: Math.min(lb, bo, 5) };
+      }
+      if (out.mg == null) out.flags.push(`${players} players is outside the IFPA table for this format. Contact IFPA and type the number in.`);
       out.flags.push('Check the best-of setting matches what was played (IFPA TGP guide tables).');
     } else if (!R.length && type !== 'amazingrace' && !/best_game|golf|bowling|ladder/.test(type)) {
       out.flags.push(`No played games found in ${t.name || 'this tournament'}. Type the number in.`);
@@ -180,8 +252,16 @@ TDP.ifpa = (() => {
   }
 
   // the whole event: qualifying counts only if the A finals cut at least half the field; finals = A's (winner's) path
-  function grade(Q, Fs) {
+  function grade(Q, Fs, st = {}) {
+    // the TD's picks on this page (item 155: strike type / strikes; 156: losers bracket best-of), per tournament
+    for (const X of [Q, ...Fs]) { const id = X.t.tournamentId; X.strk = (st.strk || {})[id] || null; X.losersBo = (st.lbo || {})[id] || null; }
+    if (Fs.length) Q.left = Fs[0].standings.filter(r => r.gamesPlayed !== 0).length || Fs[0].standings.length;   // strikes as qualifying: until the finals field remains
     const q = mgOf(Q), f = Fs.map(mgOf), parts = [], warns = [];
+    // item 154: split qualifying - every group should give the same number (same format); flag it when they don't
+    if (Q.groups && Q.groups.length > 1 && !/knockout/.test(Q.t.type)) {
+      const per = Q.groups.map(X => ({ name: X.name, mg: mgOf({ ...X, strk: Q.strk, left: Q.left }).mg }));
+      if (new Set(per.map(x => x.mg)).size > 1) warns.push(`The qualifying groups don't match: ${per.map(x => `${x.name} ${x.mg == null ? '?' : x.mg}`).join(', ')} meaningful games. ${per[0].name}'s number is used - check the groups' settings.`);
+    }
     const best = new Set(['best_game', 'card_best_game', 'golf', 'bowling']).has(Q.t.type);
     let total = 0, unknown = false;
     if (Fs.length) {
@@ -199,6 +279,7 @@ TDP.ifpa = (() => {
       if (q.mg == null) unknown = true; else total += q.mg;
     }
     parts.filter(p => p.counts).forEach(p => p.flags.forEach(x => warns.push(x)));
+    if (total * PCT_PER_GAME > (Fs.length ? 200 : 100)) warns.push(`${n1(total)} meaningful games is over ${Fs.length ? 200 : 100}% TGP - IFPA caps TGP, so the extra doesn't count. Check with IFPA if unsure.`);
     return { parts, total: n1(total), unknown, warns: [...new Set(warns)] };
   }
 
@@ -215,16 +296,25 @@ TDP.ifpa = (() => {
       return `${p.players} players, ${(TYPE_NAME[X.t.type] || X.t.type).toLowerCase()}`;
     };
     const mgTxt = p => p.counts && p.mg != null ? ` (${p.mg} MG${p.evr != null && p.bye ? `, ${p.evr} effective rounds` : ''})` : '';
+    const Gs = Q.groups && Q.groups.length > 1 ? Q.groups : null;
+    if (Gs) {   // item 154: split qualifying first, with each group's size and how many of each made the finals
+      const inA = new Set(Fs.length ? Fs[0].standings.map(r => r.playerId) : []);
+      const cnt = X => X.standings.filter(r => r.gamesPlayed !== 0).length || X.standings.length;
+      const per = Gs.map(X => X.standings.filter(r => inA.has(r.playerId)).length), same = new Set(per).size === 1;
+      L.push(`Split qualifying: ${Gs.map(X => `${X.name} (${cnt(X)} players)`).join(Gs.length === 2 ? ' and ' : ', ')}, same format; each player played one group.${Fs.length ? ` ${same ? `Top ${per[0]} of each group` : Gs.map((X, i) => `${per[i]} from ${X.name}`).join(', ')} to the finals (${per.reduce((a, b) => a + b, 0)}).` : ''}`);
+    }
     if (Fs.length) {
       const sizes = Fs.map(f => (f.standings.filter(r => r.gamesPlayed !== 0).length || f.standings.length));
-      L.push(`Qualifying: ${desc(Q, q)}${mgTxt(q)}. Top ${sizes[0]} to finals${Fs.length > 1 ? Fs.slice(1).map((f, i) => `, next ${sizes[i + 1]} to ${f.label}`).join('') : ''}.`);
+      L.push(`Qualifying${Gs ? ' (all groups)' : ''}: ${desc(Q, q)}${mgTxt(q)}. Top ${sizes[0]} to finals${Fs.length > 1 ? Fs.slice(1).map((f, i) => `, next ${sizes[i + 1]} to ${f.label}`).join('') : ''}.`);
       L.push(`Finals: ${desc(Fs[0], G.parts[1])}${mgTxt(G.parts[1])}.`);
     } else L.push(`${desc(Q, q)}${mgTxt(q)}.`);
     Fs.filter(f => f.open).forEach(f => L.push(`${f.label.replace(/finals$/, 'Finals')} had no restrictions (open to every player who qualified for it).`));
     L.push(`Total: ${mg} meaningful games.`);
-    const tb = Object.values((T.tstate[F.qid] || {}).tb || {}).some(x => x && x.method && (x.status === 'done' || x.final));
+    const tb = (Gs ? Gs.map(X => X.tid) : [F.qid]).some(id => Object.values((T.tstate[id] || {}).tb || {}).some(x => x && x.method && x.kind !== 'backup' && (x.status === 'done' || x.final)));
     if (tb) L.push('Qualifying ties broken with played tiebreaker games.');
-    F.all.forEach(t => L.push(`https://app.matchplay.events/tournaments/${t.tournamentId}`));
+    const url = id => `https://app.matchplay.events/tournaments/${id}`;
+    if (Gs) { Gs.forEach(X => L.push(`${X.name}: ${url(X.tid)}`)); Fs.forEach(f => L.push(`${f.t.name || f.label}: ${url(f.t.tournamentId)}`)); }
+    else F.all.forEach(t => L.push(url(t.tournamentId)));
     return L.join('\n');
   }
 
@@ -276,6 +366,7 @@ ol.steps1{margin:4px 0 8px;padding-left:20px}ol.steps1 li{padding:2px 0}
 textarea{width:100%;min-height:220px;font:12px/1.5 ui-monospace,Menlo,monospace;border:1px solid #d1d5db;border-radius:6px;padding:8px;color:var(--text);background:var(--card);box-sizing:border-box}
 .chk{display:flex;gap:8px;padding:6px 8px;border-radius:6px;margin-bottom:6px;font-size:13px}
 .chk.ok{background:#ecfdf5;color:#065f46}.chk.warn{background:#fffbeb;color:#92400e}.chk.err{background:#fef2f2;color:#991b1b}
+.dark .chk.ok{background:#022c22;color:#a7f3d0}.dark .chk.warn{background:#3b2a06;color:#fde68a}.dark .chk.err{background:#4c0519;color:#fecdd3}
 table{width:100%;border-collapse:collapse}td,th{padding:5px 6px;border-top:1px solid var(--line);text-align:left;vertical-align:top}
 .big{font-size:28px;font-weight:600}
 ol.todo{padding-left:0;list-style:none}ol.todo li{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px solid var(--line)}`;
@@ -292,17 +383,30 @@ ol.todo{padding-left:0;list-style:none}ol.todo li{display:flex;gap:8px;align-ite
     }
     draw();
     try {
-      const Q = await load(F.qual), Fs = [];
+      const Q = F.split ? await loadSplit(F) : await load(F.qual), Fs = [];
       for (const [i, f] of F.finals.entries()) { const X = await load(f.t); X.label = `${(f.t.name || '').match(/\b([A-Z]) Finals\b/i) ? RegExp.$1.toUpperCase() : T.letter(i)} finals`; Fs.push(X); }
       // places: A finals + qualifying (item 86), plus B, C… finals in order while they're open to everyone (item 100)
       let k = 1; while (k < Fs.length && openDiv(F, Fs[k])) Fs[k++].open = true;
-      cur.Q = Q; cur.Fs = Fs; cur.R = results(Q, Fs.slice(0, k)); cur.G = grade(Q, Fs);
+      cur.Q = Q; cur.Fs = Fs; cur.R = results(Q, Fs.slice(0, k)); cur.G = grade(Q, Fs, state(F));
     } catch (e) { cur.err = T.apiErrorText ? T.apiErrorText(e) : String(e); }
     cur.loading = false; draw();
   }
   function close() { if (host) host.remove(); host = null; cur = null; }
   const mgNow = () => { const o = state(cur.F).mg; return o != null && o !== '' ? Number(o) : cur.G.total; };
 
+  // items 155 / 156: the settings IFPA's numbers depend on, right by the number (changing one works it out again)
+  function extra(p) {
+    if (p.strk && p.strk.fromMp) return `<div class="gap mt" style="align-items:center"><span class="small">Strike settings from Match Play.</span> <a class="link" href="${p.strk.link}" target="_blank" rel="noopener">Check on the calculator ↗</a></div><div class="small">The number can move a little between runs (it's a simulation, like IFPA's calculator).</div>`;
+    if (p.strk) {
+      const k = p.strk, types = T.strikesim.TYPES;
+      return `<div class="gap mt" style="flex-wrap:wrap;align-items:center"><select data-f="strkType" data-tid="${k.tid}" style="width:auto">${Object.entries(types).map(([v, x]) => `<option value="${v}"${v === k.type ? ' selected' : ''}>${x.name}</option>`).join('')}</select>
+        <label class="gap" style="align-items:center">out at <input type="number" min="1" max="30" data-f="strkN" data-tid="${k.tid}" value="${k.strikes}" style="width:60px"> strikes</label>
+        <a class="link" href="${k.link}" target="_blank" rel="noopener">Check on the calculator ↗</a></div>
+        <div class="small">${k.guessed ? 'Strikes guessed from the standings - check them and the strike type.' : 'Pick the strike type and strikes you played.'} The number can move a little between runs (it's a simulation, like IFPA's calculator).</div>`;
+    }
+    if (p.dbl) return `<div class="gap mt" style="align-items:center">Losers bracket: best of <select data-f="lbo" data-tid="${p.dbl.tid}" style="width:auto">${[1, 3, 5].filter(v => v <= p.dbl.w).map(v => `<option value="${v}"${v === p.dbl.l ? ' selected' : ''}>${v}</option>`).join('')}</select></div>`;
+    return '';
+  }
   function draw() {
     if (!host || !cur) return;
     const F = cur.F, s = state(F);
@@ -324,7 +428,7 @@ ol.todo{padding-left:0;list-style:none}ol.todo li{display:flex;gap:8px;align-ite
         <div class="gap mt"><button class="btn" data-act="copy" data-what="results">Copy results</button></div>`;
       // meaningful games
       body += `<h3>Meaningful games</h3><div class="small mb">They set the event's TGP (each one is worth ${PCT_PER_GAME}%). Worked out from each tournament's format and its Matchplay games, following the IFPA TGP guide.</div>
-        <table><tr><th>Part</th><th>Games</th><th>How</th></tr>${cur.G.parts.map(p => `<tr><td><b>${T.esc(p.label)}</b><div class="small">${T.esc(p.note || '')}</div></td><td class="big" style="font-size:18px;${p.counts ? '' : 'opacity:.45;text-decoration:line-through'}">${p.mg == null ? '?' : p.mg}</td><td class="small">${p.math.map(T.esc).join('<br>') || '-'}</td></tr>`).join('')}</table>
+        <table><tr><th>Part</th><th>Games</th><th>How</th></tr>${cur.G.parts.map(p => `<tr><td><b>${T.esc(p.label)}</b><div class="small">${T.esc(p.note || '')}</div></td><td class="big" style="font-size:18px;${p.counts ? '' : 'opacity:.45;text-decoration:line-through'}">${p.mg == null ? '?' : p.mg}</td><td class="small">${p.math.map(T.esc).join('<br>') || '-'}${extra(p)}</td></tr>`).join('')}</table>
         ${cur.G.warns.map(w => `<div class="chk warn mt">! <span>${T.esc(w)}</span></div>`).join('')}
         <div class="gap mt" style="align-items:center"><span>Total meaningful games</span><input type="number" step="0.5" min="0" data-f="mg" value="${mgNow()}" style="width:90px"><span class="small">${s.mg != null && s.mg !== '' ? `you changed it (worked out: ${cur.G.total}${cur.G.unknown ? ' + ?' : ''})` : cur.G.unknown ? 'part of this needs your number' : 'worked out'} · ≈ ${Math.round(mgNow() * PCT_PER_GAME)}% TGP before IFPA's own limits</span></div>`;
       // notes
@@ -337,7 +441,7 @@ ol.todo{padding-left:0;list-style:none}ol.todo li{display:flex;gap:8px;align-ite
         <li>Pick this event (the one on the IFPA calendar)</li><li>Paste the results</li><li>Enter ${mgNow()} meaningful games if asked</li><li>Paste the notes</li><li>Submit, then open the results view to check them</li><li>Tick <b>Done</b> here</li></ol>
         <div class="small">IFPA wants results within ${WINDOW_DAYS} days of the event. <a class="link" href="${IFPA_HOWTO}" target="_blank" rel="noopener">How to submit</a> · <a class="link" href="${IFPA_REGISTER}" target="_blank" rel="noopener">No director account? Create one</a></div>`;
     }
-    host.shadowRoot.innerHTML = `<style>${CSS()}</style><div class="wrap${document.documentElement.classList.contains('dark') ? ' dark' : ''}"><div class="ov" data-act="bg"><div class="dlg">
+    host.shadowRoot.innerHTML = `<style>${CSS()}</style><div class="wrap${TDP.isDark() ? ' dark' : ''}"><div class="ov" data-act="bg"><div class="dlg">
       <div class="dh gap" style="align-items:center;flex-wrap:wrap"><span class="flex1">Submit to IFPA <span class="small">· ${T.esc(F.qual.name || '')}</span></span>${due}
         <a class="btn sm" href="${IFPA_URL}" target="_blank" rel="noopener">Submit results at IFPA ↗</a>
         <label class="gap small" style="color:var(--text)"><input type="checkbox" data-f="done" ${s.submittedAt ? 'checked' : ''}> Done</label>
@@ -366,6 +470,12 @@ ol.todo{padding-left:0;list-style:none}ol.todo li{display:flex;gap:8px;align-ite
     const el = e.target; if (!cur) return;
     if (el.dataset.f === 'mg') { const v = el.value === '' ? null : Number(el.value); await saveState(cur.F, { mg: v === cur.G.total ? null : v }); return draw(); }
     if (el.dataset.f === 'notes') { await saveState(cur.F, { notes: el.value }); return; }
+    if (el.dataset.f === 'strkType' || el.dataset.f === 'strkN' || el.dataset.f === 'lbo') {
+      const s0 = state(cur.F), id = el.dataset.tid;
+      if (el.dataset.f === 'lbo') await saveState(cur.F, { lbo: { ...(s0.lbo || {}), [id]: +el.value } });
+      else { const k = { ...((s0.strk || {})[id] || {}) }; if (el.dataset.f === 'strkType') k.type = el.value; else k.strikes = Math.max(1, +el.value || 1); await saveState(cur.F, { strk: { ...(s0.strk || {}), [id]: k } }); }
+      cur.G = grade(cur.Q, cur.Fs, state(cur.F)); return draw();
+    }
     if (el.dataset.f === 'done') { await saveState(cur.F, { submittedAt: el.checked ? Date.now() : null }); if (T.inpage.render) T.inpage.render(); return draw(); }
   }
 

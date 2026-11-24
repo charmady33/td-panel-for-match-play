@@ -39,8 +39,8 @@ const bundle = order.map(f => fs.readFileSync(path.join(__dirname, '..', f), 'ut
     console.log('DONEJOB rows:', await page.evaluate(() => [...document.getElementById('tdp-embed').shadowRoot.querySelectorAll('tr')].slice(1, 4).map(t => t.innerText.replace(/\s+/g, ' ')).join(' / ')));
     await browser.close(); return;
   }
-  await page.evaluate(() => document.getElementById('tdp-embed').shadowRoot.querySelector('[data-act=more]').click()); await page.waitForTimeout(300);
-  console.log('after Show more, backup rows:', await page.evaluate(() => [...document.getElementById('tdp-embed').shadowRoot.querySelectorAll('tr.back')].length));
+  // item 132: every backup is listed (no Show more)
+  console.log('backup rows (all listed, no Show more):', await page.evaluate(() => [...document.getElementById('tdp-embed').shadowRoot.querySelectorAll('tr.back')].length));
   // tick the first player: row status should change at once
   await page.evaluate(() => { const c = document.getElementById('tdp-embed').shadowRoot.querySelector('input.ck'); c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); });
   await page.waitForTimeout(100);

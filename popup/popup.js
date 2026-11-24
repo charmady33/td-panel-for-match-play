@@ -12,6 +12,22 @@
     $('upd').innerHTML = `<b>Update available: ${esc(update.version)}</b><br><a href="${esc(update.zip)}" target="_blank" rel="noopener">Download</a> · <a href="${esc(update.page)}" target="_blank" rel="noopener">What's new</a> · <a href="https://github.com/charmady33/td-panel-for-match-play#updating" target="_blank" rel="noopener">How to update</a>`;
   }
   chrome.runtime.sendMessage({ type: 'tdp-check-update' }).catch(() => {});
+  // item 123: background tasks that stopped (the red "!" on the button): open the window, or dismiss
+  const drawHalt = async () => {
+    const { 'bg:stopped': halted = [] } = await chrome.storage.local.get('bg:stopped');
+    $('halt').hidden = !halted.length;
+    $('halt').innerHTML = halted.length ? `<b>A background update stopped</b>${halted.map((x, i) => `<div style="margin-top:6px">${esc(x.message)}<br><a href="#" data-open="${i}">Open it</a> · <a href="#" data-dismiss="${i}">Dismiss</a></div>`).join('')}` : '';
+  };
+  $('halt').addEventListener('click', async e => {
+    const a = e.target.closest('a'); if (!a) return; e.preventDefault();
+    const { 'bg:stopped': halted = [] } = await chrome.storage.local.get('bg:stopped');
+    const i = +(a.dataset.open ?? a.dataset.dismiss), x = halted[i]; if (!x) return;
+    if (a.dataset.open != null) { const w = x.windowId && await chrome.windows.get(x.windowId).catch(() => null); if (w) chrome.windows.update(w.id, { focused: true, state: 'normal' }); else chrome.tabs.create({ url: `${APP}/tournaments/${x.tid}/matches` }); }
+    halted.splice(i, 1); await chrome.storage.local.set({ 'bg:stopped': halted });
+    if (!halted.length) chrome.action.setBadgeText({ text: '' });
+    drawHalt();
+  });
+  drawHalt();
   const { settings = {} } = await chrome.storage.local.get('settings');
   $('tok').value = settings.token || '';
   // on/off switch: every Matchplay tab follows straight away (they watch the saved settings)

@@ -1,11 +1,11 @@
 # TD Panel for Match Play — notes for Claude
 
 Chrome MV3 extension for pinball tournament directors on app.matchplay.events. Tools are built into Matchplay's own
-pages (no sidebar). Current version: **0.29.0** (see README.md for what each version added).
+pages (no sidebar). Current version: **0.39.1** (see README.md for what each version added).
 
 ## How the maintainer (Clark) wants to work
 - **Propose a plan first, then wait for "code it".** Don't change code until he says so. Number each proposed item
-  (the next free number is **113**; 35 is agreed and waiting — see docs/PENDING.md).
+  (the next free number is **159**; 35 is agreed and waiting — see docs/PENDING.md).
 - Edit files in place with targeted changes; don't rewrite whole files.
 - Explain in plain language; he's a TD, not a developer. Keep messages short and concrete.
 - Each release: bump `manifest.json` "version", `TDP.VERSION` in `src/util.js` and `package.json`; add the version at
@@ -51,14 +51,26 @@ pages (no sidebar). Current version: **0.29.0** (see README.md for what each ver
   - `finals.js` divisions from cut lines, eligibility, plan/backups, ties that matter (cut/boundary/bye/pick),
     straddles, bracket group ties (incl. Matchplay's own tiebreaker games, set 9999).
   - `ties.js` tiebreaker windows; `inpage.js` Standings / Matches / reminders / group buttons; `embed.js` finals
-    check-in; `cutoffs.js` Manage cutoffs + IFPA rank cuts (labels via Matchplay's Set rank labels), TD/Scorekeeper labels,
-    Create-page cutoffs/finals; `orderbox.js` 1-2-3-4 boxes (Results, Change player order, tie grid); `links.js` linked-events
+    check-in; `cutoffs.js` Manage cutoffs + IFPA rank cuts (labels via Matchplay's Set rank labels; new players labelled by `cutoffs.auto` in `autos()` - only a qualifying with an IFPA rank cut, only when its player list changed, item 148; no TD/Scorekeeper labels since item 147),
+    Create-page cutoffs/finals (item 157: the Split qualifying row is its own block `tdp-split-create` right after Match Play's Format row, hidden for finals formats, 2-4 groups); `orderbox.js` 1-2-3-4 boxes (Results, Change player order, tie grid); `links.js` linked-events
     row above the tabs; PRIVACY.md + docs/store-listing.md for the Chrome Web Store; `bankbar.js` + `bankplan.js` + `banks.js` Bank Builder;
-    `arenatab.js` game times + categories (Game times button after Add arenas); `timing.js` game timing rules; `ifpa.js` Submit to IFPA page;
-    `maxmp.js` max match play (auto create matches, Waiting for note, progress, fill N); `smart.js` "Any category (game time)" round option (planner + Start round window; item 105 rule order: clash, same-round dup,
-    repeats (3rd play hardest, back-to-back last resort), finish together, eras, equal plays last) and down-machine bank fixes;
-    `plays.js` Stats → Plays sub-tab; `timers.js` Matches group Est. + game timers, Stats Rounds Max est.; `quicktest.js` Quick test setup on Create new tournament; `rounds.js` "New rounds use" default + redo of rounds started elsewhere; `live.js` real-time socket for open tabs (bg.js has its own); `deltest.js` Delete test tournaments; `panel.js` header chip, toasts, token prompt; `main.js` wiring,
+    `arenatab.js` game times + categories (Game times button after Add arenas); `timing.js` game timing rules; `ifpa.js` Submit to IFPA page (split qualifying = one event via `loadSplit`, below-finals ties by points / group place, item 154; strikes by `strikesim.js` - a port (MIT) of gameboy9's knockout calculator, checked against it within 0.2%, item 155; full guide bracket tables incl. double elim winners/losers best-of, item 156);
+    `split.js` split qualifying (groups → one finals: tstate `split`, alternating seeds, stand-in qualifying for the finals view, Link groups on a finals' Overview); `maxmp.js` max match play (auto create matches, Waiting for note, progress, fill N); `smart.js` "Any category (game time)" round option (planner + Start round window; on a finals too since item 151 - only when the TD picks it for a round, nothing saved, auto close/start unchanged, the other finals' machines in play left out via `siblingArenas`) and down-machine bank fixes;
+    `plays.js` Stats → Plays sub-tab; `timers.js` Matches group Est. + game timers, Stats Rounds Max est.; `quicktest.js` Quick test setup on Create new tournament; `rounds.js` "New rounds use" default + redo of rounds started elsewhere; `live.js` real-time socket for open tabs (bg.js has its own); `deltest.js` Delete test tournaments; `panel.js` header chip (item 158: "N of M still in" on knockout formats - strikes from standings' `strikeCount` < `knockoutStrikeCount`, others from who is in the latest round), toasts, token prompt; `main.js` wiring,
     one MutationObserver page watcher, auto close/start, auto banks/assign/fill, background-window runner.
+  - Speed (items 143-145): a live event for this tournament with page data only refreshes standings (Match Play's page
+    updates the rest); another tournament of the event -> `T.data.refreshOther(tid)` (just that one); a split group seen
+    from its finals or no page data -> full refresh. `finals.plan`/`order` are memoized on their inputs (identity of
+    D.standings, D.qual, D.finals[*].t, the qualifying's tstate) - replace those objects, never mutate them in place.
+    `fullSeen` is saved only when it changed. Item 146 (tabs sharing bg.js's live socket) was skipped: the service worker
+    can sleep, and every tab would lose live updates with it.
+  - Automatic options (main.js `autos()`): one pass at a time in a fixed order; each marks its round/player/change as handled
+    only after `T.jobs.start` succeeded; a refused start (`T.jobs.isBusyErr`) is silent and retried when the task ends (item 130).
+  - Completed / old events (items 152-153): nothing changes in Match Play by itself on a completed tournament (split sync
+    skips completed groups); arena copies / on-off across the event / down-machine moves only when `T.isRecent(D)` (planned
+    or in progress and started, or had a game or round, in the last 3 days).
+  - Sleep (item 150): main.js notices a 3+ minute gap between its 15 s ticks -> `T.live.wake()` (new socket) + full refresh;
+    bg.js replaces a socket silent for a minute and checks at once. `rounds.guard` only runs with a "New rounds use" type (149).
   - `bg.js` background watcher (alarms, ~1/min): opens a minimized window for tournaments with automatic options
     when no tab is open; badge; notifications. `popup/` lists the TD's events (qualifying + finals) and the token.
 
@@ -90,8 +102,27 @@ pages (no sidebar). Current version: **0.29.0** (see README.md for what each ver
   players who already played each other ("No games created … Okay" popup). Store slice `maxMatchplay` {details[tid].remainingGames,
   players[tid]: gameCount (incl. the active match), allOpponents, completedTime}; the store's games = active matches only.
   Waiting list rows: `li > div > a[href*=/players/]` + `div.text-xs` ("Currently playing" / "Last match … ago"). API `/games` = all.
+- **Dark mode**: Match Play puts class `dark` on `<body>` (not `<html>`) - use `T.isDark()`. main.js redraws on a switch.
+- Create new tournament form: `#name`, `select#format`, `#startDate`, `#startTime`, radios `#test-enabled` / `#test-disabled`,
+  button "Create tournament" → `/tournaments/{id}`. Edit details: `/tournaments/{id}/edit`, `#name`, "Update tournament".
+- Overview settings: each value under Config is a button → window "Update <setting>" with radios (`name=option`, values like
+  random / balanced / ifpa…; some behind "Show N additional options") or a select (Number of rounds 0-35, Matches each round 1-10),
+  then **Update**. Fields: seeding, pairing, duration, playerOrder, playerOrderOpen, arenaAssignment, gamesPerRound, pointsMap
+  (Scoring), tiebreaker, suggestions. Linked arenas: button "Manage tournaments" → window (Close / Add) → list of your
+  tournaments, each with Add. Drivers: `T.mp.readSetting / setSetting / linkArenas`.
+- Split qualifying (item 116): Match Play links a finals to one qualifying only - groups and their finals are not linked there.
+  The extension's link is per computer (tstate `split`); Match Play's Linked arenas + same-day names make it visible anywhere
+  (Config row "Split qualifying" - a real `<dl>` like Match Play's (each Config setting is its own `dl` in a grid), value
+  "No split" / "Split", the window pre-filled "Found in Match Play: …" - item 140). A split finals has no "Add from qualifying": Add players → Existing players (decided on the page; check-in steps carry the names, 0.34.1).
+  Ties below the last cut line (backups) aren't ties in Match Play (not under Unresolved ties): their order is kept in tstate `tb`
+  (kind 'backup', status done) and `T.ties.backupOrder` orders the backups (0.34.2).
+  Space City 2026 (#266106 / #266107 → #278290): seeds strictly alternate, the group with the higher 1st place first; ties were
+  broken outside Match Play (standings still tied).
 - Real time API (experimental): Pusher web socket wss://ws.app.matchplay.events/app/tnrxzkahdeullnwje83e?protocol=7&client=js&version=8.5.0&flash=false,
   channel tournaments.{ID}; events RoundCreatedOrUpdated, GameCreatedOrUpdated, RoundsDeleted, … (see item 59).
+- Strikes (checked on #285519): `type` knockout / group_knockout; `knockoutStrikeCount` = out at; `knockoutFourPlayerStrikes`
+  101 Fair (4P 0/1/1/2, 3P 0/1/2), 100 Progressive (0/1/2/3, 3P 0/1/2), 2 Traditional (two strikes a group), 1 Slow (one),
+  3 Fast (three); `knockoutThreePlayerStrikes` (only for 1/2/3): 0 = two strikes in 3P groups, 1 = one. `T.strikesim.fromMatchPlay`.
 - More in docs/matchplay-reference.md.
 
 ## Game timing rules (verified live 2026-10-26 on #280212: within 1 s)
@@ -102,7 +133,7 @@ pages (no sidebar). Current version: **0.29.0** (see README.md for what each ver
 
 ## Testing
 - `test/` — Playwright scripts that inject the bundle into mock Matchplay pages (API mocked with `page.route`), plus
-  unit scripts. Run with `node test/<file>.js [outDir]`. Useful ones: `max_ui.js` (max match play: box, auto create, Waiting for, progress, fill count, down window, Create matches driver), `unique105_unit.js` (replay of #282622: no 3rd plays, fewer repeats), `v0281_ui.js` (Max est. with machine waits, one-round Est.), `round101_ui.js` (auto close/start never twice, Start now, ensureHistory), `tuesday_unit.js` (replay of #281484: no back-to-back, no same set of games), `p4_unit.js` (4-player game times), `finloc_unit.js` (finals: qualifying's location + IDs), `down2_ui.js` (down machine under a game, no banks: Best/Random/pick), `ranklab_ui.js` (Set rank labels driver, new window for step 2), `loop_ui.js` (Standings: blocks at the same spot settle, no redraw loop), `gt_ui.js` (Arenas tab Game times button/window), `flicker_ui.js` (tab switch: links row in every painted frame), `cutdrv_ui.js` (setCutoffs driver, empty + existing window), `v022_ui.js` (links row, Manage cutoffs, IFPA box, Results/order boxes, token), `cutoffs_unit.js`, `v021_ui.js` (bank preview era mix, Not in any bank, Include), `eramix_unit.js` (era share/spread), `v020_ui.js` (page data first; NOSTORE=1 = API fallback), `v019_ui.js` (down-machine window, bank clash Fix), `v016_ui.js` (New rounds use, redo, live events), `v0152_ui.js` (quick test box, update bar), `even_unit.js` (round lengths), `v015_ui.js` (timers, Max est., on/off), `v014_ui.js` (Plays tab, optional ties, vote Change…, results grid), `smart_unit.js` (game-time planner), `down_unit.js`
+  unit scripts. Run with `node test/<file>.js [outDir]`. Useful ones: `split2_ui.js` (Config row like Match Play's, window pre-filled from Match Play, Save, change order; addExisting), `newpage_ui.js` (a step on Create new tournament opens /tournaments/new), `split_ui.js` (split qualifying: seeds, links row, check-in + group filter, Standings check-in, two-group warning, Create card), `max_ui.js` (max match play: box, auto create, Waiting for, progress, fill count, down window, Create matches driver), `backuptie_unit.js` (backup tie order kept by the extension), `labels_unit.js` (eligibility labels only with a rank cut, no TD/Scorekeeper), `smart151_ui.js` (game-time option on a finals), `ifpa154_unit.js` (split IFPA results/notes/MG, below-finals ties, strikes sim, bracket tables), `recent_unit.js` (item 153), `stillin_unit.js` (item 158), `round101_ui.js` (auto close/start never twice, Start now, ensureHistory), `tuesday_unit.js` (replay of #281484: no back-to-back, no same set of games), `p4_unit.js` (4-player game times), `finloc_unit.js` (finals: qualifying's location + IDs), `down2_ui.js` (down machine under a game, no banks: Best/Random/pick), `ranklab_ui.js` (Set rank labels driver, new window for step 2), `loop_ui.js` (Standings: blocks at the same spot settle, no redraw loop), `gt_ui.js` (Arenas tab Game times button/window), `flicker_ui.js` (tab switch: links row in every painted frame), `cutdrv_ui.js` (setCutoffs driver, empty + existing window), `v022_ui.js` (links row, Manage cutoffs, IFPA box, Results/order boxes, token), `cutoffs_unit.js`, `v021_ui.js` (bank preview era mix, Not in any bank, Include), `eramix_unit.js` (era share/spread), `v020_ui.js` (page data first; NOSTORE=1 = API fallback), `v019_ui.js` (down-machine window, bank clash Fix), `v016_ui.js` (New rounds use, redo, live events), `v0152_ui.js` (quick test box, update bar), `even_unit.js` (round lengths), `v015_ui.js` (timers, Max est., on/off), `v014_ui.js` (Plays tab, optional ties, vote Change…, results grid), `smart_unit.js` (game-time planner), `down_unit.js`
   (down machine in banks), `dup_unit.js` (bank duplicates),
   `sched_unit.js`, `gt.js` (bracket ties), `cascade.js` (finals standings ties), `embed_ui.js`
   (check-in; env CAP=1 / DONEJOB=1 / MOVEUP=1), `t6.js` (bank refresh via worker frame; PICK=1 picker),

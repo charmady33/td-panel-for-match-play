@@ -74,30 +74,25 @@ TDP.mp = (() => {
     await T.waitFor(() => !bulkBtn(action), 4000, 50); await T.sleep(200);   // the bar goes once Matchplay has done it
     await clearSelection();
   }
-  async function setActive(id, active) {
-    await waitPlayers();
-    const r = playerRows().find(x => x.id === Number(id)) || fail('Player not in this tournament.');
-    const b = [...r.tr.querySelectorAll('button')].find(x => T.txt(x) === (active ? 'Activate' : 'Deactivate'));
-    if (b) { b.click(); await T.waitFor(() => !b.isConnected || T.txt(b) !== (active ? 'Activate' : 'Deactivate'), 4000, 50); await T.sleep(150); }
-  }
-  // Matchplay's own IFPA Rankings table (Players tab -> "IFPA rankings"): name -> rank
-  async function readIfpaRanks() {
-    await waitPlayers();
-    T.click(await needBtn('IFPA rankings'));
-    await needDialog();
-    const d = await T.waitFor(() => { const x = T.dialog(); return x && x.querySelectorAll('tr td').length ? x : null; }, 10000) || fail('IFPA Rankings list did not load.');
-    { let n = -1, since = Date.now(); await T.waitFor(() => { const k = T.dialog().querySelectorAll('tr').length; if (k !== n) { n = k; since = Date.now(); } return Date.now() - since > 300; }, 4000, 50); }   // until the list stops growing
-    const out = {};
-    for (const tr of T.dialog().querySelectorAll('tr')) {
-      const td = [...tr.querySelectorAll('td')].map(T.txt);
-      if (td.length >= 2) { const rank = parseInt(td[td.length - 1].replace(/[^\d]/g, ''), 10); out[td[0]] = isFinite(rank) ? rank : null; }
-    }
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));   // closes Matchplay's dialog
-    await dialogClosed(3000);
-    return out;
-  }
 
   // ---------- Add players from qualifying (finals Players tab -> "Add from qualifying") ----------
+  // item 137: a finals Match Play doesn't link to a qualifying (split qualifying) has no "Add from qualifying":
+  // Add players -> Existing players, ticked by name. A name that's missing or there twice stops it (no guessing).
+  async function addExisting(names, tick = noTick) {
+    T.click(await needBtn(/^(Add(\.\.\.|…) ?)?Add players$|^Add(\.\.\.|…)$/, document.querySelector('main'))); // narrow window: "Add..."
+    const d = await needDialog();
+    const tab = T.findBtn(d, /^Existing players/); if (tab) T.click(tab);
+    const boxes = (await listLoaded(d)).filter(b => !b.disabled);
+    const missing = [], twice = [], pick = [];
+    for (const n of names) { const m = boxes.filter(b => T.cbFirst(b) === n); if (!m.length) missing.push(n); else if (m.length > 1) twice.push(n); else if (!m[0].checked) pick.push(m[0]); }
+    if (missing.length || twice.length) { T.click(T.findBtn(d, 'Close') || T.findBtn(d, 'Cancel')); await dialogClosed(); fail(`Add these by hand in Match Play (Add players): ${[...missing.map(n => `${n} (not in your players list)`), ...twice.map(n => `${n} (two players with this name)`)].join(', ')}.`); }
+    for (const b of pick) { b.click(); await T.sleep(25); }
+    if (!pick.length) { T.click(T.findBtn(d, 'Close') || T.findBtn(d, 'Cancel')); await dialogClosed(); return 0; }
+    const btn = await T.waitFor(() => T.findBtn(d, /^Add \d+ players?$/), 4000) || fail('No "Add players" button in the list.');
+    const n = +T.txt(btn).match(/\d+/)[0];
+    T.click(btn); await dialogClosed(15000); tick(`${n} players added`);
+    return n;
+  }
   async function addFromQualifying(ids) {
     T.click(await needBtn('Add from qualifying'));
     let d = await needDialog();
@@ -322,13 +317,13 @@ TDP.mp = (() => {
     return boxes();
   }
   // returns how many were added from the list; the rest (if any) go in by name on the Batch tab
-  async function addTestPlayers(n, tick = noTick) {
-    T.click(await needBtn(/^Add players$/, document.querySelector('main')));
+  async function addTestPlayers(n, tick = noTick, exclude = null) {   // exclude: names not to pick (split qualifying: already in another group)
+    T.click(await needBtn(/^(Add(\.\.\.|…) ?)?Add players$|^Add(\.\.\.|…)$/, document.querySelector('main'))); // narrow window: "Add..."
     let d = await needDialog();
     const tab = T.findBtn(d, /^Existing players/); if (tab) T.click(tab);
     const boxes = (await listLoaded(d)).filter(b => !b.disabled && !b.checked);
     const names = boxes.map(b => T.cbFirst(b));
-    const pick = shuffle(boxes).slice(0, n);
+    const pick = shuffle(exclude ? boxes.filter(b => !exclude.has(T.cbFirst(b))) : boxes).slice(0, n);
     for (const b of pick) { b.click(); await T.sleep(25); }
     let added = 0;
     if (pick.length) {
@@ -340,7 +335,7 @@ TDP.mp = (() => {
     if (short > 0) {
       // "Test Player N": numbered after the ones you already have, so they're reused next time
       const top = Math.max(0, ...names.map(x => +((x.match(/^Test Player (\d+)$/) || [])[1] || 0)));
-      T.click(await needBtn(/^Add players$/, document.querySelector('main')));
+      T.click(await needBtn(/^(Add(\.\.\.|…) ?)?Add players$|^Add(\.\.\.|…)$/, document.querySelector('main'))); // narrow window: "Add..."
       d = await needDialog();
       T.click(await needBtn(/^Batch$/, d));
       const ta = await T.waitFor(() => d.querySelector('textarea'), 4000) || fail('No Batch box in Add players.');
@@ -394,6 +389,78 @@ TDP.mp = (() => {
     }
     T.click(await needBtn('Save', d));
     await dialogClosed();
+  }
+
+  // ---------- Create new tournament (/tournaments/new): name, format, date, time, test - item 118 ----------
+  async function createTournament({ name, format, date, time, test }) {
+    const main = () => document.querySelector('main') || document;
+    const nm = await T.waitFor(() => main().querySelector('#name'), 10000) || fail('Create new tournament: the name box was not found.');
+    T.setVal(nm, name);
+    const f = main().querySelector('#format'); if (f && format) { if (![...f.options].some(o => o.value === format)) fail(`Format "${format}" is not in Match Play's list.`); T.setVal(f, format); }
+    if (date) { const d = main().querySelector('#startDate'); if (d) T.setVal(d, date); }
+    if (time) { const t = main().querySelector('#startTime'); if (t) T.setVal(t, time); }
+    const r = main().querySelector(test ? '#test-enabled' : '#test-disabled'); if (r && !r.checked) r.click();
+    await T.sleep(250);
+    T.click(await needBtn(/^Create tournament$/, main()));
+    const id = await T.waitFor(() => { const m = location.pathname.match(/^\/tournaments\/(\d+)/); return m ? +m[1] : null; }, 20000);
+    return id || fail(`"${name}" was not created (the new tournament did not open).`);
+  }
+  // Edit tournament details (/tournaments/{id}/edit): a new name, then Update tournament
+  async function renameTournament(name) {
+    const nm = await T.waitFor(() => (document.querySelector('main') || document).querySelector('#name'), 10000) || fail('Edit tournament: the name box was not found.');
+    T.setVal(nm, name); await T.sleep(200);
+    T.click(await needBtn(/^Update tournament$/, document.querySelector('main')));
+    await T.waitFor(() => !/\/edit\/?$/.test(location.pathname), 15000);
+  }
+
+  // ---------- Overview settings (item 128): each value is a button that opens "Update <setting>" (radios or a select) ----------
+  async function settingDialog(label) {
+    const dt = await T.waitFor(() => [...document.querySelectorAll('main dt')].find(d => T.txt(d) === label), 8000) || fail(`"${label}" is not on the Overview.`);
+    const b = (dt.nextElementSibling && dt.nextElementSibling.querySelector('button')) || fail(`No button for "${label}".`);
+    T.click(b); return needDialog();
+  }
+  async function readSetting(label) {
+    const d = await settingDialog(label), sel = d.querySelector('select');
+    let v = sel ? sel.value : (([...d.querySelectorAll('input[type=radio]')].find(x => x.checked) || {}).value ?? null);
+    if (v == null) { const more = T.findBtn(d, /^Show \d+ additional options?$/); if (more) { T.click(more); await T.sleep(300); v = ([...d.querySelectorAll('input[type=radio]')].find(x => x.checked) || {}).value ?? null; } }
+    T.click(T.findBtn(d, 'Cancel') || T.findBtn(d, 'Close')); await dialogClosed();
+    return v;
+  }
+  async function setSetting(label, value) {
+    const d = await settingDialog(label), sel = d.querySelector('select');
+    if (sel) {
+      if (![...sel.options].some(o => o.value === String(value))) { T.click(T.findBtn(d, 'Cancel')); fail(`"${value}" is not a choice for ${label}.`); }
+      if (sel.value === String(value)) { T.click(T.findBtn(d, 'Cancel')); await dialogClosed(); return false; }
+      T.setVal(sel, String(value));
+    } else {
+      const radio = () => [...d.querySelectorAll('input[type=radio]')].find(x => x.value === String(value));
+      let r = radio();
+      if (!r) { const more = T.findBtn(d, /^Show \d+ additional options?$/); if (more) { T.click(more); await T.sleep(300); r = radio(); } }
+      if (!r) { T.click(T.findBtn(d, 'Cancel')); fail(`"${value}" is not a choice for ${label}.`); }
+      if (r.checked) { T.click(T.findBtn(d, 'Cancel')); await dialogClosed(); return false; }
+      r.click();
+    }
+    await T.sleep(200);
+    T.click(await needBtn(/^Update$/, d)); await dialogClosed();
+    return true;
+  }
+  // Overview -> Linked arenas -> Add: link these tournaments (Match Play then keeps them off the same machine at once) - item 129
+  async function linkArenas(names) {
+    T.click(await needBtn(/^Manage tournaments$/, document.querySelector('main')));
+    const d = await needDialog();
+    let done = 0;
+    for (const n of names) {
+      if (T.txt(d).includes(n)) { done++; continue; }   // linked already
+      T.click(await needBtn(/^Add$/, d));
+      const pick = await T.waitFor(() => { const x = T.dialog(); return x && x !== d ? x : null; }, 6000) || fail('Linked arenas: the list of tournaments did not open.');
+      const row = await T.waitFor(() => [...pick.querySelectorAll('li, tr, div')].filter(e => T.txt(e).startsWith(n) && T.findBtn(e, /^Add$/)).sort((a, b) => T.txt(a).length - T.txt(b).length)[0], 6000);
+      if (!row) { T.click(T.findBtn(pick, 'Close') || T.findBtn(pick, 'Cancel')); fail(`Linked arenas: "${n}" is not in the list.`); }
+      T.click(T.findBtn(row, /^Add$/)); await T.sleep(800);
+      if (T.dialog() === pick) { const c = T.findBtn(pick, 'Close') || T.findBtn(pick, 'Cancel'); if (c) T.click(c); await T.sleep(400); }
+      done++;
+    }
+    const c = T.dialog() && (T.findBtn(T.dialog(), 'Close') || T.findBtn(T.dialog(), 'Cancel')); if (c) { T.click(c); await dialogClosed(); }
+    return done;
   }
 
   // ---------- max match play: Matches tab -> Create matches (No limit, All arenas, never the Emergency valve) ----------
@@ -633,5 +700,5 @@ TDP.mp = (() => {
     await T.waitFor(() => { const r = row(); return r && ![...r.querySelectorAll('button, a')].some(x => T.txt(x) === want); }, 5000, 50); await T.sleep(150);
     return true;
   }
-  return { createMatches, setArenaActive, rankLabels, setCutoffs, createPlayoff, deleteTournament, setPlayerOrder, roundArenas, addTestPlayers, addTestArenas, setArenaById, setGameArena, gameCard, openAssign, groupHead, goTab, menu, playerRows, selectPlayers, setLabels, bulk, setActive, readIfpaRanks, addFromQualifying, setSeeds, closeRound, startNextRound, publishRound, createBank, setBankArenas, reorderBank, assignBank, enterResults, addArenas, resolveTie, needBtn, needDialog, dialogClosed };
+  return { addExisting, readSetting, setSetting, linkArenas, createTournament, renameTournament, createMatches, setArenaActive, rankLabels, setCutoffs, createPlayoff, deleteTournament, setPlayerOrder, roundArenas, addTestPlayers, addTestArenas, setArenaById, setGameArena, gameCard, goTab, setLabels, bulk, addFromQualifying, setSeeds, closeRound, startNextRound, publishRound, createBank, setBankArenas, assignBank, enterResults, addArenas, resolveTie };
 })();

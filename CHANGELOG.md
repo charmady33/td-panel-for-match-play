@@ -2,6 +2,94 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.39.1 - 2026-11-23
+- Organized tournaments: "Delete test tournaments" said "None" (button greyed out) for test tournaments made since you first opened that page in the tab - the list is read again on every visit and each minute.
+
+## 0.39.0 - 2026-11-23
+- Create new tournament: Split qualifying sits right under Match Play's Format (hidden for bracket / finals formats), 2 to 4 groups (item 157).
+- Knockout formats (strikes, Amazing Race, single / double / group elimination, ladder): the header shows "18 of 32 still in" while the tournament runs - for strikes with "out at 10 strikes" (item 158).
+
+## 0.38.1 - 2026-11-23
+- Submit to IFPA, strikes: Match Play's own strike settings are used - number of strikes, strike type (Fair, Progressive, Traditional, Slow, Fast) and strikes in 3-player groups - so nothing to pick; the calculator link carries the exact strikes per place. A warning when the meaningful games go over IFPA's TGP cap.
+
+## 0.38.0 - 2026-11-23
+- Completed tournaments: the split-group settings sync never copies from or into a completed group (item 152).
+- Old events never marked completed are left alone: copying arenas into a finals, turning a machine off/on across the event and moving games off a down machine only happen on an event that started, or had a game or round, in the last 3 days (item 153).
+- Submit to IFPA with split qualifying (item 154): one submission for every group and the finals (button on each); results list every group's players below the finals, the same group place being a tie; the field and cut % count all groups; a warning if the groups' meaningful games differ; a check for a player in two groups; format notes start with the split and list a Match Play link for each group and the finals.
+- Submit to IFPA, every event: players below the finals on the same qualifying points share a place - a tiebreaker only decides who makes the finals (item 154).
+- Strikes meaningful games are worked out the way IFPA's strikes calculator does (10,000 simulated events), from players, group size, strikes and strike type - pick the strike type and strikes on the page; a "Check on the calculator" link opens gameboy9's calculator with the event filled in (item 155).
+- Bracket meaningful games use the IFPA guide's full tables: single elimination up to 294 (best of 3) / 82 (best of 5) players, double elimination with a shorter losers bracket (best of 3/1, 5/1, 5/3) and up to 511-724 players; pick the losers bracket's best-of on the page (item 156).
+
+## 0.37.0 - 2026-11-23
+- Finals: "Any category (game time)" is a choice in Start next round → Limit arenas to… (item 151). Only when you pick it for a round - auto close/start works as before. On a finals: games the group's players haven't played yet in this finals (else the ones played longest ago), a different machine for each game of a group, machines being played right now in the other finals left out, groups finishing together.
+
+## 0.36.1 - 2026-11-23
+- "Watching for new rounds" in the header only shows while there's something to watch (qualifying and finals): not on a completed tournament, and not once its last round is done.
+- A finished event stops listening for live updates, and a completed tournament is re-checked at most every 2 minutes.
+
+## 0.36.0 - 2026-11-23
+- TD and Scorekeeper labels are no longer added or fixed by the extension (labels already on players stay) (item 147).
+- Eligibility labels only run on a qualifying with an IFPA rank cut, and only when its player list changes - no label checks on finals, tournaments without eligibility rules, or every page redraw (item 148).
+- The list of rounds (to spot a round started on another device) is only kept when "New rounds use" is set (item 149).
+- Back from sleep: the live connection is replaced and everything refreshes at once instead of waiting for the next check; the background watcher does the same (item 150).
+
+## 0.35.1 - 2026-11-23
+- Finals check-in on a split finals: Break tie (backups tied for the next spot) opens right there on the finals' Players tab instead of sending you to the group's Standings. Saving shows a message with the new order and the check-in list updates at once.
+
+## 0.35.0 - 2026-11-23
+- Split qualifying under Config looks like Match Play's own settings: "Split qualifying" with a clickable "No split" / "Split". It opens the window; when Match Play already ties the groups and finals together (Linked arenas, same-day names), the window opens filled in ("Found in Match Play: …") - just Save. The old badge and Use this / Not split buttons are gone (item 140).
+- Leftover code removed: the old bank planner, an unused game-time estimate, the empty bank history, an unused round-times function (item 141).
+- Finals check-in lists every eligible backup (it still stopped at 12) (item 142).
+- Faster during live play: a change in a tournament only re-reads what changed (standings, or just that tournament) instead of the whole event from Match Play's API (item 143).
+- Smoother pages on big events: the finals plan and standings order are worked out once per data change, and big page blocks are no longer read for Match Play's pop-ups (item 144).
+- Game-timing data is saved only when it changed, so other open Match Play tabs aren't woken up every refresh (item 145).
+
+## 0.34.3 - 2026-11-23
+- Split qualifying: moving from a group to the finals no longer flashes "Qualifying" in the events row above the tabs (the saved copy drawn first didn't know about the split).
+
+## 0.34.2 - 2026-11-23
+- Break tie for backups (tied for the next spot after a Not playing): "Tie at position 17 not found under Unresolved ties". Match Play only has ties above the cut line, so the backup order is now kept by the extension: Save no longer starts a Match Play task, the next backup in line follows the order you set, and the tie warning goes away. A tie stuck "waiting for results" can be opened and saved again.
+
+## 0.34.1 - 2026-11-23
+- Finals check-in from a qualifying's Standings: "Couldn't find Add from qualifying" on a split finals. The check-in now looks at the finals page itself: no "Add from qualifying" there means Add players → Existing players, using the names sent with the step (the background window didn't know the finals was split).
+- Add players is also found when Match Play shows it as "Add..." (narrow window).
+
+## 0.34.0 - 2026-11-23
+- Finals check-in: the seed and group stay on one line (S1 · Early) (item 135).
+- Qualifying Standings tab: finals check-in is in the "Finals standings (eligibility applied)" table - a box, the status, Not playing / Undo, Confirm, and Break tie for backups tied for the next spot (item 136).
+- Split qualifying: checking players in to a finals that Match Play doesn't link (no "Add from qualifying") adds them from Add players → Existing players by name; a missing or doubled name stops with who to add by hand (item 137).
+- "Split qualifying" row under Config on every group's and finals' Overview: shows the groups and the finals, with Set up… / Change… (groups by ID or link, short names, order, an existing finals or Create the finals) and Unlink (item 138).
+- Events built without the extension: when Match Play already ties tournaments together (Linked arenas, a playoffs link, same-day names like "… - Early Group" / "… - Late Group" / "… - Finals"), the row says "Looks like split qualifying" with Use this / Edit… / Not split. Linking also adds them to Match Play's Linked arenas, so it shows on any computer (item 139).
+
+## 0.33.0 - 2026-11-23
+- Automatic options take turns: one at a time, each counted as done only once its task has really started; if a task is already running they wait and try again when it ends - no more red "Another task is still running" popups, and nothing is skipped (assign banks, random results, round redo, games on/off in other events, new players' labels, split groups staying matched). A task also can't start while another Match Play tab is running one (item 130).
+- Split qualifying: the finals' Bracket size is set to cutoff × groups (e.g. 16 + 16 = 32), and follows the groups' cutoff line (item 131).
+- Finals check-in: every backup listed (no Show more); "Not playing" with Undo by each player; the next backup in line is marked (split: from the same group); backups tied for that spot get Break tie - split: within the group (items 132, 134).
+- Split qualifying: the group by each seed - S1 · Late, S2 · Early, B1 · Early (item 133).
+
+## 0.32.0 - 2026-11-22
+- Fix: split qualifying from Create new tournament stopped at "Creating … Late Group" - its steps on the Create page opened a wrong address (item 125).
+- Clearer progress card: what it's doing right now, how long the step has taken, a Details list of every step (done / now / to do), and a "Still waiting on…" line when nothing has moved for 30 s (item 126).
+- Split qualifying test setup: players shared out evenly between the groups (none in two groups), the same games in every group (item 127).
+- Split qualifying groups stay matched: change a setting, the cutoff line or the games in any group and the others follow automatically (a removed game is turned off in the others) (item 128). The groups are also linked in Match Play's own Linked arenas when they're created (item 129).
+- A background update that stopped never shows up as an error; it puts a red "!" on the toolbar button and is listed in the popup (Open it / Dismiss) (item 123).
+- While offline the extension doesn't try to reach Match Play's live feed (fewer messages in Chrome's error list); retries are up to 5 minutes apart (item 124).
+
+## 0.31.0 - 2026-11-22
+- Create new tournament (item 122): Split qualifying is its own option (no longer under "Cutoffs and finals"); the finals rows are always there - Format starts at "No finals", Name shows once a format is picked; the cutoff line is optional with its own checkbox, and Players above can stay empty (add the line later with Manage cutoffs - the finals is then created without a set size). Split qualifying: check-in waits until every group has its cutoff line.
+
+## 0.30.0 - 2026-11-22
+- Max match play: the Auto create box has its own full-width row under the Active games / Remaining games / Avg. cards (item 114).
+- Dark mode everywhere: everything the extension adds follows Match Play's dark mode (it was never detected - Match Play marks it on the page body) and switches with it (item 115).
+- Split qualifying (items 116, 118, 120): qualifying in groups (e.g. Early / Late) feeding one finals - set up on Create new tournament (the other groups and the finals are created for you) or linked later on the finals' Overview. Seeds alternate between groups (the group with the higher 1st place first), check-in lists every group (with a group filter) and opens once all groups are done, a player in two groups is flagged, and the row above the tabs lists every group and the finals.
+- Finals check-in on the qualifying Standings tab: a box by each player, then Confirm - the same ticks as the finals' Players tab (item 117).
+- Create new tournament: the Cutoffs and finals part is laid out like Match Play's own form - for each finals Format, then Name, then Cutoff (item 119).
+- Every tiebreaker window has "Set order by hand": no game, type the order and save (item 121).
+- Code review: removed the old IFPA rankings reader (Match Play dropped that list) and other unused code.
+
+## 0.29.1 - 2026-11-22
+- Max match play: the green "active" chip next to the title counts the matches being played (it always showed 0 - it looked for a round) (item 113).
+
 ## 0.29.0 - 2026-11-07
 - Max match play: the round options (auto close/start, New rounds use, random results per round) are hidden (item 105).
 - Auto create matches (off by default): when active games drop below the number under Active games, Match Play's own Create matches is clicked (No limit, All arenas, never the Emergency valve) - only when two waiting players haven't played each other; stops at the number under Remaining games. Runs in the background too (item 106, 112).
@@ -9,13 +97,6 @@ All notable changes, newest first. Versions follow [semantic versioning](https:/
 - Fill random results (Test tournaments) for a number of active games you choose (item 108).
 - Progress "7 of 10" on the waiting list and in the Standings Games column (item 109).
 - Machine down works in max match play: active matches on it get a recommended replacement, avoiding games either player already played (item 110).
-
-## 0.28.1 - 2026-11-07
-- Any category (game time): new rule order - no machine clash, no game twice in a round, no repeat of an earlier game unless nothing else fits, groups finish together, eras mixed, and equal plays per game last (only a tiebreaker). A 3rd play of the same game is blocked hardest; a back-to-back repeat stays the last resort; a group never waits more than about 5 minutes for a machine just to dodge a repeat; the group with the fewest fresh games picks first. Replaying test #282622: 26 repeats → about 21, no 3rd plays (item 105).
-- Stats → Plays: the Games played row adds up each column (one per player per game); hover a number for how many matches it was (item 106).
-- Stats → Rounds: Max est. counts the wait when two groups need the same machine, the way the planner does. Rounds saved before 0.28.1 are worked out once more (item 107).
-- Stats → Rounds with one round picked: an Est. column with each game's estimated time; hover for its group's estimate and whether it was the longest (item 108). Older rounds' games are fetched when the page doesn't have them.
-- Your finished events at the same location are loaded before any game times are used (Start round planner, Max est., banks), not only when the Arenas or Banks tab is opened, so a new or cloned event never starts on era guesses (item 109).
 
 ## 0.28.0 - 2026-11-06
 - Auto close & start never starts a round twice: before the countdown and before Start next round, Match Play itself is asked whether a newer round is already there; if so nothing is started (item 101).

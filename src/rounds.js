@@ -55,6 +55,7 @@ TDP.rounds = (() => {
   async function guard(lock) {
     const D = T.data.D, tid = D.tid, st = T.tstate[tid] || {}, type = typeOf(D);
     if (busy || T.isFrame || !D.t || !D.isTD || D.t.status !== 'started' || T.jobs.active()) return;
+    if (!type) return;   // item 149: no "New rounds use" set - nothing to watch (no rounds list kept)
     const r = T.data.latestRound(); if (!r || String(r.status) === 'completed') return;
     const known = st.knownRounds;
     if (!known) { await T.saveT(tid, { knownRounds: (D.rounds || []).map(x => x.roundId) }); return; }   // first look: everything there is left alone
@@ -65,21 +66,22 @@ TDP.rounds = (() => {
     busy = true;
     try {
       const games = await T.data.roundGames(tid, r.roundId);
-      await T.saveT(tid, { knownRounds: [...known, r.roundId].slice(-60) });   // once per round, whatever happens next
+      const seen = () => T.saveT(tid, { knownRounds: [...known, r.roundId].slice(-60) });   // once per round (item 130: only once handled or started)
       const label = (TYPES.find(x => x[0] === type) || [])[1] || type, name = r.name || 'The new round';
       const age = Date.now() - (ts(r.createdAt) || Date.now());
-      if (games.some(hasScore) || age > 10 * 60e3) { T.panel.say(`${name} was started on another device - left as it is (scores already entered or it's over 10 minutes old). New rounds use: ${label}.`, 'err'); return 'left'; }
-      if (matches(D, type, games)) return 'ok';
+      if (games.some(hasScore) || age > 10 * 60e3) { await seen(); T.panel.say(`${name} was started on another device - left as it is (scores already entered or it's over 10 minutes old). New rounds use: ${label}.`, 'err'); return 'left'; }
+      if (matches(D, type, games)) { await seen(); return 'ok'; }
       const pending = String(r.status) === 'pending', steps = [];
       if (type === 'smart') steps.push({ tid, page: 'matches', op: 'smartPlan', args: { tid, publish: pending, roundId: r.roundId, redo: true }, label: 'Giving every game its arena by game time' });
       else if (type === 'banks') steps.push({ tid, page: 'matches', op: 'assignRound', args: { tid }, label: 'Assigning a bank to each group' });
       else if (type === 'any') steps.push({ tid, page: 'matches', op: 'roundArenas', args: { tid, roundId: r.roundId, value: 'automatic', clear: false }, label: 'Assigning arenas (Any category)' });
       else steps.push({ tid, page: 'matches', op: 'roundArenas', args: { tid, roundId: r.roundId, value: 'category_id_' + type.slice(3), clear: true }, label: `Re-drawing arenas: ${label}` });
       if (pending && type !== 'smart') steps.push({ tid, page: 'matches', op: 'publishRound', args: { ifPending: true }, label: 'Publishing the round' });
-      T.panel.say(`${name} was started on another device - redoing it with ${label}.`);
       await T.jobs.start(`${name}: redo with ${label}`, steps);
+      await seen();
+      T.panel.say(`${name} was started on another device - redoing it with ${label}.`);
       return 'redo';
-    } catch (e) { T.warn('round guard', e); }
+    } catch (e) { if (!T.jobs.isBusyErr(e)) T.warn('round guard', e); }   // (another task running: tried again when it ends)
     finally { busy = false; }
   }
 

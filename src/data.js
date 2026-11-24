@@ -27,6 +27,17 @@ TDP.data = (() => {
 
   // which tournament is the qualifying one, and which are its playoffs (A = linkIndex 0, B = 1...)
   async function loadFamily(maxAge) {
+    // split qualifying (item 116): the groups feed one finals that Match Play doesn't link - the extension's own set
+    const sp = T.split && T.split.of(D.tid);
+    if (sp) {
+      const g0 = sp.groups.includes(D.tid) ? D.t : await loadTournament(sp.groups[0], maxAge);
+      const ft = sp.finals === D.tid ? D.t : await loadTournament(sp.finals, maxAge);
+      D.qual = sp.groups.includes(D.tid) ? D.t : g0;
+      D.split = sp;
+      D.finals = ft ? [{ tid: sp.finals, linkIndex: 0, name: T.split.nameOf(sp, sp.finals, ft), status: ft.status, t: ft }] : [];
+      return;
+    }
+    D.split = null;
     const links = D.t.linkedTournaments || [];
     const playoffs = links.filter(l => l.linkType === 'playoff');
     if (playoffs.length || (D.t.playoffsCutoffs || []).length || !links.length) D.qual = D.t;
@@ -97,7 +108,9 @@ TDP.data = (() => {
     // when scores were really entered (Matchplay's Logs): only where game times are shown or used
     if (T.logs && (/^(arenas|banks)$/.test(T.routePage()) || T.isFrame)) await T.logs.load(D.tid, isCompleted(D.t));
     T.timing.noteSuggestions(D.games);
-    await T.saveT(D.tid, { fullSeen: { ...T.timing.fullSeen } });
+    // item 145: saved only when it changed (each save wakes the other open Match Play tabs)
+    const fsNow = JSON.stringify(T.timing.fullSeen);
+    if (fsNow !== JSON.stringify((T.tstate[D.tid] || {}).fullSeen || {})) await T.saveT(D.tid, { fullSeen: { ...T.timing.fullSeen } });
     await recordHistory();
   }
 
@@ -128,10 +141,12 @@ TDP.data = (() => {
   }
   const isTDnow = () => !!(D.me && D.t && (D.me.userId === D.t.organizerId || (D.t.managers || []).some(m => m === D.me.userId || (m && (m.userId === D.me.userId || m.id === D.me.userId))))) || pageShowsTdControls();
 
-  let again = false, againSoft = false;
+  let again = false, againSoft = false, againStand = false;
+  // opt.stand (item 143): standings fresh now, the rest as usual (a live update when Match Play's page has the data)
   async function refresh(force = false, opt = {}) {
     if (!D.tid) return;
-    if (busy) { if (force) again = true; else againSoft = true; return; }   // asked mid-refresh: runs right after it
+    if (busy) { if (force) again = true; else againSoft = true; if (opt.stand) againStand = true; return; }
+    if (againStand) { againStand = false; opt = { ...opt, stand: true }; }   // asked mid-refresh: runs right after it
     busy = true; D.loading = true;
     try {
       // Match Play's page first: everything draws at once, no waiting on the API (item 69)
@@ -158,11 +173,14 @@ TDP.data = (() => {
       if (fullDue && T.cats) T.cats.lookup(D.t.arenas, emit);   // LCD vs DMD from OPDB, in the background
       // standings of the qualifying tournament: a page that has them (this tab or another open tab), else the API at
       // most every 15 s (we use 30 s). Before the games, so check-in and the finals tables can draw first
-      if (D.qual && (force || now - lastStand > 30e3)) {
-        const sh = T.page && !opt.api ? await T.page.shared(D.qual.tournamentId, force ? 20e3 : 180e3) : null;
-        D.standings = sh && sh.standings ? sh.standings : arr(unwrap(await api.get(`/tournaments/${D.qual.tournamentId}/standings`, force ? 0 : 29e3)));   // force = fresh (tie just resolved)
+      const fs = force || opt.stand;
+      if (D.qual && (fs || now - lastStand > 30e3)) {
+        const sh = T.page && !opt.api ? await T.page.shared(D.qual.tournamentId, fs ? 20e3 : 180e3) : null;
+        D.standings = sh && sh.standings ? sh.standings : arr(unwrap(await api.get(`/tournaments/${D.qual.tournamentId}/standings`, fs ? 0 : 29e3)));   // force = fresh (tie just resolved)
         lastStand = now;
       }
+      // split finals: one stand-in qualifying made of every group (check-in, roster, seeds) - item 116
+      if (D.split && D.split.finals === D.tid && T.split) { try { const v = await T.split.virtual(D); if (v) { D.qual = v.qual; D.standings = v.standings; } } catch (e) { /* next refresh */ } }
       if (fullDue && !D.games.length) { D.cached = false; emit(); }   // first load: players + standings are enough to draw
       await loadGames(force, p);
       D.error = null; D.cached = false;
@@ -198,6 +216,17 @@ TDP.data = (() => {
     return arr(unwrap(await api.get(`/tournaments/${tid}/rounds`, 0, true)));
   }
 
+  // item 143: a live update for another tournament of this event (the qualifying or a finals): just that one, and the
+  // standings when it's the qualifying - not the whole family again
+  async function refreshOther(tid) {
+    try {
+      const t = await loadTournament(tid, 0, true);
+      if (D.qual && D.qual.tournamentId === tid && !D.split) D.qual = t;
+      for (const f of D.finals) if (f.tid === tid) { f.t = t; f.status = t.status; }
+      emit();
+    } catch (e) { T.warn('refreshOther', e); }
+    refresh(false, { stand: !!(D.qual && D.qual.tournamentId === tid) });
+  }
   // one tournament again, straight away (e.g. a finals right after check-in) - then everything else
   async function reloadOne(tid) {
     try {
@@ -230,7 +259,7 @@ TDP.data = (() => {
   // the worker frame: just which tournament it's on (tasks refresh what they need themselves)
   async function useTournament(tid) {
     if (D.tid === tid) return;
-    Object.assign(D, { tid, t: null, isTD: null, qual: null, finals: [], rounds: [], games: [], standings: [], error: null });
+    Object.assign(D, { tid, t: null, isTD: null, qual: null, split: null, finals: [], rounds: [], games: [], standings: [], error: null });
     await T.loadT(tid); if (T.cats) await T.cats.load();
   }
 
@@ -260,13 +289,14 @@ TDP.data = (() => {
       if (!c) return false;
     }
     Object.assign(D, { me: c.me || D.me, t: c.t, qual: c.qual, finals: c.finals || [], rounds: c.rounds || [], games: c.games || [], standings: c.standings || [], isTD: true, cached: true });
+    D.split = (T.split && T.split.of(tid)) || null;   // 0.34.3: (the saved copy has no split - the row showed "Qualifying" until the refresh)
     return true;
   }
 
   async function setTournament(tid) {
     if (D.tid === tid) return;
     stop();
-    Object.assign(D, { tid, t: null, isTD: null, qual: null, finals: [], rounds: [], games: [], standings: [], error: null });
+    Object.assign(D, { tid, t: null, isTD: null, qual: null, split: null, finals: [], rounds: [], games: [], standings: [], error: null });
     doneRounds.clear(); lastFull = 0; lastStand = 0; sig = null;
     const st = await T.loadT(tid);
     if (T.cats) await T.cats.load();
@@ -287,6 +317,7 @@ TDP.data = (() => {
     stop();
     timer = setInterval(() => {
       ticks++;
+      if (D.t && isCompleted(D.t) && ticks % 8) return;   // 0.36.1: a completed tournament doesn't change by itself - every 2 min at most
       if (document.hidden) { if (autosOn() && ticks % 4 === 0) refresh(false, { api: true }); return; }
       if ((T.page && T.page.get(D.tid)) || (T.live && T.live.ok())) { if (ticks % 4 === 0) refresh(); return; }
       refresh();
@@ -300,7 +331,9 @@ TDP.data = (() => {
   const currentRound = () => { const s = D.rounds.filter(r => String(r.status) !== 'completed'); return s[s.length - 1] || null; };   // newest round still open
   const latestRound = () => D.rounds[D.rounds.length - 1] || null;
   function counts() {
-    const r = currentRound(); const gs = r ? D.games.filter(g => g.roundId === r.roundId && !g.bye) : [];
+    // item 113: max match play has no rounds - every match being played counts
+    const max = D.t && D.t.type === 'max_matchplay';
+    const r = max ? null : currentRound(); const gs = max ? D.games.filter(g => !g.bye && String(g.status) === 'started') : r ? D.games.filter(g => g.roundId === r.roundId && !g.bye) : [];
     let active = 0, pending = 0, partial = 0;
     for (const g of gs) {
       if (T.timing.isDone(g)) continue;
@@ -310,5 +343,5 @@ TDP.data = (() => {
     return { round: r, active, pending, partial, total: gs.length, done: gs.filter(T.timing.doneish).length };
   }
 
-  return { D, refresh, reloadOne, roundGames, roundsOf, roundsNow, ensureHistory, onChange: f => changeListeners.add(f), setTournament, useTournament, stop, on: f => listeners.add(f), playerMap, arenaMap, currentRound, latestRound, counts, loadTournament, unwrap, arr };
+  return { D, refresh, refreshOther, reloadOne, roundGames, roundsOf, roundsNow, ensureHistory, onChange: f => changeListeners.add(f), setTournament, useTournament, stop, on: f => listeners.add(f), playerMap, arenaMap, currentRound, latestRound, counts, loadTournament, unwrap, arr };
 })();

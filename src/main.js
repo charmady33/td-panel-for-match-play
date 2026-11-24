@@ -46,6 +46,15 @@ var TDP = window.TDP || (window.TDP = {});
   T.onDead = () => { if (!T.alive()) orphaned(); };
   const deadTimer = setInterval(() => { if (!T.alive()) { clearInterval(deadTimer); orphaned(); } }, 3000);
 
+  // item 150: back from sleep (a long gap between ticks - hidden tabs tick about once a minute): reconnect and refresh now
+  let lastBeat = Date.now();
+  setInterval(() => {
+    const now = Date.now(), gap = now - lastBeat; lastBeat = now;
+    if (gap < 3 * 60e3 || off()) return;
+    T.live.wake();
+    if (T.data.D && T.data.D.t) T.data.refresh(true);
+  }, 15e3);
+
   T.busy.render();   // mid-task reload: cover the page straight away
   if (!off()) bgRunner();
   T.jobs.afterLoad();
@@ -87,10 +96,11 @@ var TDP = window.TDP || (window.TDP = {});
     T.smart.decorate();   // Start next round window: our "Any category (game time)" choice
     if (T.jobs.get()) T.busy.render();
   };
+  const big = n => { let c = 0; const w = document.createTreeWalker(n, 1); while (w.nextNode()) if (++c > 30) return true; return false; };   // (stops counting at 31)
   new MutationObserver(ms => {
     if (ms.every(m => m.target.closest && m.target.closest('[data-tdp]'))) return;   // only our own timers ticking
     for (const m of ms) for (const n of m.addedNodes) {
-      if (n.nodeType !== 1 || (n.id || '').startsWith('tdp-')) continue;
+      if (n.nodeType !== 1 || (n.id || '').startsWith('tdp-') || big(n)) continue;   // (item 144: big blocks aren't toasts - their text isn't read)
       const tx = n.textContent || ''; if (tx.length > 200) continue;   // toasts are short
       if (/(Tournament|Round) (started|completed|published)|Round created/i.test(tx)) { clearTimeout(toastTimer); toastTimer = setTimeout(() => T.data.refresh(true), 800); }
     }
@@ -99,22 +109,36 @@ var TDP = window.TDP || (window.TDP = {});
     if (microDraws < 3) { if (!microQ) { microQ = true; microDraws++; Promise.resolve().then(() => { microQ = false; if (drawTimer) { clearTimeout(drawTimer); } draw(); }); } if (!frameReset) { frameReset = true; requestAnimationFrame(() => { microDraws = 0; frameReset = false; }); setTimeout(() => { microDraws = 0; frameReset = false; }, 100); } return; }
     if (!drawTimer) drawTimer = setTimeout(draw, 60);
   }).observe(document.documentElement, { childList: true, subtree: true });
+  // item 115: Match Play's light / dark switch - everything we add redraws in the new colours at once
+  let wasDark = T.isDark();
+  const themeWatch = new MutationObserver(() => { const d = T.isDark(); if (d === wasDark) return; wasDark = d; if (T.panel.render) T.panel.render(); T.inpage.render(); });
+  themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  if (document.body) themeWatch.observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
   // Matchplay's real-time events: refresh as soon as something changes in a tournament of this event
-  let liveT = null;
+  // item 143: only what changed - this tournament with Match Play's page data: that page updates itself, so just fresh
+  // standings; another tournament of the event: just that one; a split group seen from its finals, or no page data: all
+  const liveT = {};
+  const famOf = D => [D.tid, D.qual && D.qual.tournamentId, ...(D.finals || []).map(f => f.tid), ...((D.split && D.split.groups) || [])];
   T.live.on(tid => {
     const D = T.data.D; if (off() || !D.t) return;
-    const fam = [D.tid, D.qual && D.qual.tournamentId, ...(D.finals || []).map(f => f.tid)];
-    if (!fam.includes(tid)) return;
-    clearTimeout(liveT); liveT = setTimeout(() => T.data.refresh(true), 500);
+    if (!famOf(D).includes(tid)) return;
+    clearTimeout(liveT[tid]);
+    liveT[tid] = setTimeout(() => {
+      const d = T.data.D; delete liveT[tid];
+      if (!d.t || !famOf(d).includes(tid)) return;
+      if (tid === d.tid) return (T.page && T.page.get(d.tid)) ? T.data.refresh(false, { stand: true }) : T.data.refresh(true);
+      if (d.split && d.split.groups.includes(tid)) return T.data.refresh(true);   // (the stand-in qualifying is rebuilt from every group)
+      T.data.refreshOther(tid);
+    }, 500);
   });
   T.data.on(D => {
     if (off()) return;
-    if (D.t && D.isTD) T.live.watch([D.tid, D.qual && D.qual.tournamentId, ...(D.finals || []).map(f => f.tid)]);
+    if (D.t && D.isTD) T.live.watch(T.isDone(D.t) && (!D.qual || T.isDone(D.qual)) && (D.finals || []).every(f => f.t && T.isDone(f.t)) ? [] : famOf(D));   // (0.36.1: a finished event - nothing to listen to)
     if (D.isTD === false && T.settings.token) { T.panel.unmount(); return; }   // not your tournament: stay out of the way
     T.panel.mount(); T.panel.render();
     T.embed.render(); T.inpage.render();
-    autoTick().then(autoAssign).then(autoFill).then(() => T.smart.downCheck()).then(() => T.rounds.guard(lock)).then(() => T.maxmp && T.maxmp.tick(T.data.D));
+    autos();
   });
   let refreshedFor = null;
   T.jobs.on(j => {
@@ -191,12 +215,24 @@ var TDP = window.TDP || (window.TDP = {});
       }
       await T.jobs.start(last ? `Close ${r.name}` : `Close ${r.name} & start next round`, steps);
       state(last ? `closing ${r.name} - that was the last round` : `closing ${r.name} and starting the next round`);
-    } catch (e) { state('error: ' + (e.message || e)); }
+    } catch (e) { state(T.jobs.isBusyErr(e) ? 'waiting for the running task' : 'error: ' + (e.message || e)); }
     finally { autoBusy = false; }
   }
 
   // ---------- Assign banks: automatic option on the Matches tab (default off) ----------
   let assignBusy = false;
+  // item 130: the automatic options take turns - one pass at a time, in this order; a change while a pass runs = one more
+  // pass right after; and when a task finishes, a pass picks up whatever had to wait for it
+  let autoRun = false, autoAgain = false;
+  function autos() {
+    if (autoRun) { autoAgain = true; return; }
+    autoRun = true;
+    autoTick().then(autoAssign).then(autoFill).then(() => T.smart.downCheck()).then(() => T.rounds.guard(lock)).then(() => T.maxmp && T.maxmp.tick(T.data.D)).then(() => T.split && T.split.syncCheck(T.data.D)).then(() => T.cutoffs && T.cutoffs.auto(T.data.D))
+      .catch(e => T.warn('auto', e))
+      .finally(() => { autoRun = false; if (autoAgain) { autoAgain = false; setTimeout(autos, 0); } });
+  }
+  let jobWas = false;
+  T.jobs.on(() => { const a = T.jobs.active(); if (jobWas && !a && !off() && T.data.D && T.data.D.t) setTimeout(autos, 1500); jobWas = a; });
   async function autoAssign() {
     const D = T.data.D, tid = D.tid, st = T.tstate[tid] || {};
     // rounds started with "Any category (game time)" get their arenas from that instead
@@ -210,9 +246,9 @@ var TDP = window.TDP || (window.TDP = {});
       await T.bankplan.siblingBusy(D);   // (banks the other finals is playing right now are left out)
       const opts = T.bankplan.assignOptions(D);
       if (!opts.list.length) return;
-      await T.saveT(tid, { assignDoneRound: ctx.round.roundId });   // once per round, even if the TD stops the task
       await T.jobs.start(`Assign banks for ${ctx.round.name}`, T.bankplan.assignSteps(D, opts.ctx, opts.list[0]));
-    } catch (e) { T.panel.say('Assign banks: ' + (e.message || e), 'err'); }
+      await T.saveT(tid, { assignDoneRound: ctx.round.roundId });   // once per round, even if the TD stops the task (only once it really started - item 130)
+    } catch (e) { if (!T.jobs.isBusyErr(e)) T.panel.say('Assign banks: ' + (e.message || e), 'err'); }   // (another task running: tried again when it ends)
     finally { assignBusy = false; }
   }
 
@@ -233,9 +269,9 @@ var TDP = window.TDP || (window.TDP = {});
     fillBusy = true;
     try {
       const tbIds = D.games.filter(g => g.roundId === r.roundId && g.set === 9999).map(g => g.gameId);
-      await T.saveT(tid, { fillDoneRound: r.roundId, fillTbTried: [...new Set([...(st.fillTbTried || []), ...tbIds])].slice(-50) });
       await T.jobs.start(`Random results for ${r.name || 'this round'}`, [{ tid, page: 'matches', op: 'fillResults', args: { tid, roundId: r.roundId }, label: 'Entering random results' }]);
-    } catch (e) { T.panel.say('Random results: ' + (e.message || e), 'err'); }
+      await T.saveT(tid, { fillDoneRound: r.roundId, fillTbTried: [...new Set([...(st.fillTbTried || []), ...tbIds])].slice(-50) });   // (only once it really started - item 130)
+    } catch (e) { if (!T.jobs.isBusyErr(e)) T.panel.say('Random results: ' + (e.message || e), 'err'); }
     finally { fillBusy = false; }
   }
 
