@@ -202,6 +202,13 @@ TDP.inpage = (() => {
   }
 
   // ---------- Matches tab ----------
+  // item 165: what auto close did (and why it waited), newest first - a small "History" fold under the option
+  let histOpen = false;
+  function autoHist(D, st) {
+    const L = st.autoLog || []; if (!L.length) return '';
+    const tm = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+    return `<div class="cb" style="padding-top:0"><button class="link small" data-act="hist">${histOpen ? '▾' : '▸'} Auto close history (${L.length})</button>${histOpen ? `<div class="small" style="margin-top:4px">${L.slice().reverse().map(x => `<div style="padding:1px 0"><b>${tm(x.at)}</b> ${T.esc(x.text)}</div>`).join('')}<button class="link small" data-act="histClear" style="margin-top:4px">Clear history</button></div>` : ''}</div>`;
+  }
   // fallback: Assign arenas by game time for the newest open round (same code as the automatic redo)
   function smartRow(D) {
     if (!T.rounds || (D.qual && D.qual.tournamentId !== D.tid)) return '';
@@ -252,10 +259,12 @@ TDP.inpage = (() => {
       <span class="small" title="When every game is approved (no pending or partial scores, no open tiebreakers), closes the round and starts the next after a 10-second countdown you can cancel. Never past the last round; never completes the tournament." style="cursor:help">ⓘ</span>
       <span class="small flex1">${st.auto ? T.esc(autoState || 'watching') : 'Off'}</span>
       ${T.rounds ? T.rounds.selectHtml(D) : ''}
-      </div>${smartRow(D)}${bankRow}${testRow}</div>` : '';
+      </div>${autoHist(D, st)}${smartRow(D)}${bankRow}${testRow}</div>` : '';
     block('tdp-auto', html ? ((max && T.maxmp.statsRow()) || bar) : null, 'after', html, async e => {   // (max match play: its own full-width row under the Active / Remaining / Avg. cards - item 114)
       const el = e.target;
       if (T.maxmp && T.maxmp.isMax(T.data.D)) return T.maxmp.onBox(e);
+      if (e.type === 'click' && el.closest && el.closest('[data-act=hist]')) { histOpen = !histOpen; return render(); }
+      if (e.type === 'click' && el.closest && el.closest('[data-act=histClear]')) { await T.saveT(T.data.D.tid, { autoLog: [] }); return render(); }
       if (e.type === 'click' && el.closest && el.closest('[data-act=assign]')) return T.bankbar.assignPreview(T.data.D);
       if (e.type === 'click' && el.closest && el.closest('[data-act=fill]')) return T.bankbar.fillConfirm(T.data.D);
       if (e.type === 'click' && el.closest && el.closest('[data-act=smartNow]')) {
@@ -267,7 +276,7 @@ TDP.inpage = (() => {
         return;
       }
       if (e.type !== 'change') return;
-      if (el.dataset.act === 'auto') { await T.saveT(D.tid, { auto: el.checked }); autoState = ''; render(); }
+      if (el.dataset.act === 'auto') { const L = (T.tstate[D.tid] || {}).autoLog || []; await T.saveT(D.tid, { auto: el.checked, autoLog: [...L, { at: Date.now(), text: el.checked ? 'turned on' : 'turned off' }].slice(-15) }); autoState = ''; render(); }
       if (el.dataset.act === 'roundType') { await T.rounds.setType(T.data.D, el.value); render(); }
       if (el.dataset.act === 'autoAssign') { await T.saveT(D.tid, { autoAssign: el.checked }); render(); }
       if (el.dataset.act === 'autoFill') { await T.saveT(D.tid, { autoFill: el.checked }); render(); }
@@ -292,6 +301,7 @@ TDP.inpage = (() => {
       const btn = (t, label) => `<button data-tdp-g="${t.group}:${t.pts}" style="margin-left:6px;font:inherit;font-weight:600;color:${T.isDark() ? '#a5b4fc' : '#4338ca'};background:${T.isDark() ? '#111827' : '#fff'};border:1px solid #a5b4fc;border-radius:6px;padding:1px 8px;cursor:pointer">${label}</button>`;
       const am = T.data.arenaMap(D.t), arenaOf = g => g && g.arenaId != null ? (am[g.arenaId] || {}).name || 'an arena' : null;
       const html = ts.map(t => {
+        if (t.ours && t.ours.method === 'accept') return `<div><b>Tie accepted:</b> ${T.esc(t.players.join(', '))} share ${T.ord(t.place)} (no tiebreaker)${btn(t, 'Details')}</div>`;   // item 168
         if (t.ours) return `<div><b>Tiebreaker${t.ours.game ? ` on ${T.esc(t.ours.game)}` : ''}:</b> ${t.ours.finish.map((id, i) => `${T.esc(nm(id))} ${T.ord(t.place + i)}`).join(', ')}${btn(t, 'Details')}</div>`;
         const head = `<b>${T.esc(t.why)}</b> · ${T.esc(t.players.join(', '))}`;
         if (t.tbGame && t.tbDone) return `<div><b>Tiebreaker done${arenaOf(t.tbGame) ? ` on ${T.esc(arenaOf(t.tbGame))}` : ''}:</b> ${t.tbOrder.map((id, i) => `${T.esc(nm(id))} ${T.ord(t.place + i)}`).join(', ')}</div>`;
@@ -314,7 +324,7 @@ TDP.inpage = (() => {
       lab.addEventListener('click', ev => { const b = ev.target.closest('[data-tdp-g]'); if (!b) return; ev.preventDefault(); ev.stopPropagation(); const x = (T.finals.groupTies(T.data.D) || []).find(y => `${y.group}:${y.pts}` === b.dataset.tdpG); if (x) T.ties.openGroup(T.data.D, x); });
     }
     const places = t.ids.length > 2 ? `${T.ord(t.place)}–${T.ord(t.place + t.ids.length - 1)}` : `${T.ord(t.place)}/${T.ord(t.place + 1)}`;
-    const html = `Tiebreaker · Group ${t.group} · ${t.kind === 'final' ? 'Final' : 'advancing spot'} · for ${places}${t.tbOpen && t.tbGame.arenaId == null ? btn(t, 'Pick tiebreaker game') : ''}`;
+    const html = `Tiebreaker · Group ${t.group} · ${t.kind === 'final' ? 'Final' : 'advancing spot'} · for ${places}${t.ours && t.ours.method === 'accept' ? ' · tie accepted - not needed' : ''}${t.tbOpen && t.tbGame.arenaId == null ? btn(t, 'Pick tiebreaker game') : ''}`;
     lab.style.cssText = `padding:6px 10px;font-size:12px;font-weight:600;background:${c[0]};color:${c[1]};border-bottom:1px solid ${c[2]};border-radius:8px 8px 0 0`;
     if (lab.dataset.h !== html) { lab.dataset.h = html; lab.innerHTML = html; }
     card.style.boxShadow = t.tbOpen ? `0 0 0 3px ${c[2]}` : '';
@@ -371,7 +381,7 @@ TDP.inpage = (() => {
 .pm{position:absolute;left:0;top:100%;z-index:5;display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px;box-shadow:0 6px 16px rgba(0,0,0,.15)}.pm button{width:30px;height:28px;border:1px solid var(--line);border-radius:5px;background:var(--card);color:var(--text);font:inherit;cursor:pointer}.pm button:hover,.pm button.on{background:#e0e7ff;border-color:#a5b4fc}</style>
       <div class="wrap${TDP.isDark() ? ' dark' : ''}"><div class="ov" data-act="bg"><div class="dlg"><div class="dh">Group ${c.no} · Assign Bank/Order</div><div class="db">
       <div class="lab mb">Bank</div><select data-f="bank" style="width:100%"><option value="random"${c.bank === 'random' ? ' selected' : ''}>Random bank (${free.length} free)</option>${c.banks.map(opt).join('')}</select>${gamesHtml}
-      <div class="lab mt mb" style="display:flex;align-items:center;gap:8px"><span class="flex1">Play order <span class="small">(click a box to pick, or type 1, 2, 3… then Tab to the next player - leave empty to keep Matchplay's order)</span></span>${Object.keys(c.order).length ? '<button class="btn sm sec" data-act="clearOrder" type="button">Clear order</button>' : ''}</div>
+      <div class="lab mt mb" style="display:flex;align-items:center;gap:8px"><span class="flex1">Play order <span class="small">(type 1, 2, 3… - each number moves on to the next player; or click a box to pick - leave empty to keep Matchplay's order)</span></span>${Object.keys(c.order).length ? '<button class="btn sm sec" data-act="clearOrder" type="button">Clear order</button>' : ''}</div>
       ${c.players.map(p => `<div class="pl"><input type="text" inputmode="numeric" autocomplete="off" data-p="${p.id}" value="${c.order[p.id] || ''}" title="Click to pick, or type 1-${c.players.length}"><span>${T.esc(p.name)}</span>${String(c.menu) === String(p.id) ? `<div class="pm">${c.players.map((_, k) => k + 1).filter(k => !taken(p.id).has(k)).map(k => `<button type="button" tabindex="-1" data-pick="${k}" data-pp="${p.id}" class="${c.order[p.id] === k ? 'on' : ''}">${k}</button>`).join('')}</div>` : ''}</div>`).join('')}
       ${c.err ? `<div class="callout err mt">${T.esc(c.err)}</div>` : ''}
       </div><div class="df"><button class="btn sec" data-act="close">Cancel</button><button class="btn" data-act="save" ${free.length ? '' : 'disabled'}>Save</button></div></div></div></div>`;
@@ -396,6 +406,10 @@ TDP.inpage = (() => {
     const left = c.players.filter(p => !ord[p.id]);
     if (left.length === 1) { const used = new Set(Object.values(ord)); for (let k = 1; k <= n; k++) if (!used.has(k)) { ord[left[0].id] = k; break; } }
     c.err = ''; c.menu = null; boDraw();
+    // item 167: on to the next player down the list without a number (wrapping to the top); all set: stay here
+    const k0 = c.players.findIndex(p => String(p.id) === String(id));
+    const nx = c.players.map((_, k) => c.players[(k0 + 1 + k) % c.players.length]).find(p => !ord[p.id]);
+    if (nx) { const i = boHost.shadowRoot.querySelector(`input[data-p="${nx.id}"]`); if (i) { i.focus(); return; } }
     boQuiet = true; const i = boHost.shadowRoot.querySelector(`input[data-p="${id}"]`); if (i) i.focus(); boQuiet = false;
   }
   function boKey(e) {

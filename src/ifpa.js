@@ -93,7 +93,9 @@ TDP.ifpa = (() => {
       // a tie broken with the extension's bracket tiebreaker: those players get separate places, in its finish order
       const tb = new Map();
       Object.values(f.gtb || {}).filter(x => x && x.status === 'done' && x.finish).forEach(x => x.finish.forEach((id, i) => tb.set(id, i)));
-      const rows = [...f.standings].filter(r => r.gamesPlayed !== 0).map(r => tb.has(r.playerId) ? { ...r, position: r.position + tb.get(r.playerId) / 100 } : r).sort((a, b) => a.position - b.position);
+      // item 168: an accepted tie (B Finals and lower) - those players share the best of their places
+      const same = new Map(); Object.values(f.gtb || {}).filter(x => x && x.status === 'done' && x.method === 'accept' && Array.isArray(x.ids)).forEach(x => { const ps = f.standings.filter(r => x.ids.map(Number).includes(Number(r.playerId))).map(r => r.position); if (ps.length) x.ids.forEach(id => same.set(Number(id), Math.min(...ps))); });
+      const rows = [...f.standings].filter(r => r.gamesPlayed !== 0).map(r => same.has(Number(r.playerId)) ? { ...r, position: same.get(Number(r.playerId)) } : r).map(r => tb.has(r.playerId) ? { ...r, position: r.position + tb.get(r.playerId) / 100 } : r).sort((a, b) => a.position - b.position);
       add(rows, { ...Q.pm, ...f.pm }, f.label);
     }
     const qrows0 = [...Q.standings].sort((a, b) => a.position - b.position).filter(r => {
@@ -309,6 +311,8 @@ TDP.ifpa = (() => {
       L.push(`Finals: ${desc(Fs[0], G.parts[1])}${mgTxt(G.parts[1])}.`);
     } else L.push(`${desc(Q, q)}${mgTxt(q)}.`);
     Fs.filter(f => f.open).forEach(f => L.push(`${f.label.replace(/finals$/, 'Finals')} had no restrictions (open to every player who qualified for it).`));
+    // item 168: ties accepted in a lower finals (no tiebreaker game)
+    Fs.forEach(f => Object.values(f.gtb || {}).filter(x => x && x.status === 'done' && x.method === 'accept' && Array.isArray(x.ids)).forEach(x => L.push(`${f.label.replace(/finals$/, 'Finals')}: ${x.ids.map(id => ((f.pm || {})[id] || (Q.pm || {})[id] || {}).name || id).join(', ')} tied for ${T.ord(x.place)} (tie accepted, no tiebreaker).`)));
     L.push(`Total: ${mg} meaningful games.`);
     const tb = (Gs ? Gs.map(X => X.tid) : [F.qid]).some(id => Object.values((T.tstate[id] || {}).tb || {}).some(x => x && x.method && x.kind !== 'backup' && (x.status === 'done' || x.final)));
     if (tb) L.push('Qualifying ties broken with played tiebreaker games.');

@@ -41,6 +41,9 @@ let roundsNow = stale;
   const job = await page.evaluate(() => window.__job && window.__job.s.map(x => x.op + ' ' + JSON.stringify(x.args)));
   const okB = tt && /Start now/.test(tt) && job && Date.now() - t0 < 3000 && job.some(x => /startNextRound.*"after":2/.test(x));
   console.log('B countdown:', tt, '| job:', JSON.stringify(job), '|', okB ? 'OK' : 'WRONG');
+  // item 165: the history has the countdown and the close; item 164: the Matches row shows it
+  const h165 = await page.evaluate(async () => { await new Promise(r => setTimeout(r, 1500)); const L = (TDP.tstate[TDP.data.D.tid] || {}).autoLog || []; return L.map(x => x.text); });
+  console.log('165 history:', JSON.stringify(h165), /all games approved - countdown/.test(h165.join('|')) && /closed Round 2 and started the next round/.test(h165.join('|')) ? 'OK' : 'WRONG');
   // 102: only round 2 + a deleted round's games in memory -> ensureHistory brings round 1 back and drops the deleted one
   const h = await page.evaluate(async () => { const D = TDP.data.D; D.games = D.games.filter(g => g.roundId === 2).concat([{ gameId: 1, roundId: 99, arenaId: 126380, set: 0, index: 0, playerIds: [600000] }]); await TDP.data.ensureHistory(280051); return [...new Set(D.games.map(g => g.roundId))].sort().join(','); });
   console.log('102 rounds with games after ensureHistory:', h, h === '1,2' ? 'OK' : 'WRONG');

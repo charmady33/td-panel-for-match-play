@@ -3,7 +3,7 @@
 //    follow the boxes and the boxes follow the circles)
 //  - Matchplay's Change player order window (box, then a gray P1/P2…, then the name; typing moves the player there)
 //  - the extension's own tiebreaker results grid (ties.js uses assign/toFinish/attach)
-// Click a box: only the free numbers to pick; type 1…N (others shift to make room); Tab to the next box; the last one
+// Click a box: only the free numbers to pick; type 1…N (others shift to make room) and the next empty box is selected (item 167); the last one
 // fills itself; clicking away keeps the number. Nothing is saved until Matchplay's own Save.
 var TDP = window.TDP || (window.TDP = {});
 
@@ -52,7 +52,7 @@ TDP.orderbox = (() => {
       e.preventDefault(); e.stopPropagation();
       if (e.key === 'Escape') return closeMenu();
       const v = parseInt(e.key, 10);
-      if (v >= 1 && v <= o.n) { closeMenu(); o.pick(v); }   // anything else is ignored
+      if (v >= 1 && v <= o.n) { closeMenu(); const box = input.closest('[role=dialog]') || input.getRootNode(), sib = () => [...box.querySelectorAll('input[data-tdp=ob]')], k = sib().indexOf(input); o.pick(v); if (input.dataset.tdp === 'ob' && k >= 0) setTimeout(() => nextBox(sib(), k), 150); }   // anything else is ignored; item 167: on to the next box
     });
     input.addEventListener('focus', () => show(input, o));
     input.addEventListener('mousedown', () => { if (document.activeElement === input) show(input, o); });
@@ -60,6 +60,8 @@ TDP.orderbox = (() => {
     input.dataset.obId = input.dataset.obId || Math.random().toString(36).slice(2);
     return input;
   }
+  // item 167: the next box down without a number (wrapping to the top); all filled: none
+  function nextBox(list, k) { const nx = list.map((_, j) => list[(k + 1 + j) % list.length]).find(x => x.isConnected && !x.value); if (nx) nx.focus(); }
   // the list of free numbers under the box
   function show(input, o) {
     closeMenu();

@@ -46,6 +46,13 @@ const bundle = order.map(f => fs.readFileSync(path.join(__dirname, '..', f), 'ut
   await page.keyboard.type('3'); await page.keyboard.press('Tab'); await page.waitForTimeout(150); await page.keyboard.type('2');
   console.log('typed 1,3,2 with Tab:', await ord());
   await page.evaluate(() => document.getElementById('tdp-bankorder').shadowRoot.querySelector('[data-act=clearOrder]').click()); console.log('Clear order:', await ord());
+  // item 167: start with the 2nd player (the top seed picks); each number moves on to the next player without one, wrapping
+  await box(1).click(); await page.keyboard.type('1'); await page.waitForTimeout(150);
+  const f1 = await page.evaluate(() => { const r = document.getElementById('tdp-bankorder').shadowRoot; return [...r.querySelectorAll('input[data-p]')].indexOf(r.activeElement); });
+  await page.keyboard.type('2'); await page.waitForTimeout(150); await page.keyboard.type('3'); await page.waitForTimeout(150);
+  const o167 = await ord(); console.log('167 typed 1,2,3 from box 2 (no clicks):', o167, '| focus after 1st number on box', f1);
+  if (o167 !== '4123' || f1 !== 2) { console.log('FAIL 167'); process.exitCode = 1; } else console.log('OK   167 next player selected, last one fills itself');
+  await page.evaluate(() => document.getElementById('tdp-bankorder').shadowRoot.querySelector('[data-act=clearOrder]').click());
   await box(0).click(); await page.keyboard.type('4'); await page.keyboard.press('Tab'); await page.keyboard.type('3'); await page.keyboard.press('Tab'); await page.keyboard.type('2'); console.log('typed again 4,3,2:', await ord());
   // bank: games in the dropdown and listed under it
   await page.evaluate(() => { const r = document.getElementById('tdp-bankorder').shadowRoot, s = r.querySelector('[data-f=bank]'); s.value = s.options[2].value; s.dispatchEvent(new Event('change', { bubbles: true })); });

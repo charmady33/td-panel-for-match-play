@@ -168,10 +168,23 @@ var TDP = window.TDP || (window.TDP = {});
     await T.store.set(k, { tab: tabId, at: Date.now() }); return true;
   }
   const state = s => { T.panel.setAutoState(s); T.inpage.setAutoState(s); };
+  // item 165: a short history of what auto close did and why it waited (last 15, per tournament; the counts of games
+  // still open aren't logged - only things that change what happens)
+  async function hist(tid, text) {
+    const L = ((T.tstate[tid] || {}).autoLog) || [];
+    if (L.length && L[L.length - 1].text === text) return;
+    await T.saveT(tid, { autoLog: [...L, { at: Date.now(), text }].slice(-15) });
+  }
+  const waitWhy = () => { const j = T.jobs.get(); return j && !j.done && !j.error ? `waiting for the running task: ${j.title}` : 'waiting for the running task'; };
   async function autoTick() {
     const D = T.data.D, tid = D.tid, st = T.tstate[tid] || {};
     if (!st.auto || autoBusy || !D.t || !D.isTD || (T.maxmp && T.maxmp.isMax(D))) return;   // (max match play: no rounds)
-    if (T.jobs.active()) return state('waiting for the running task');
+    if (T.jobs.active()) {   // item 164: say which task (and note it if it holds the round up)
+      const s = waitWhy(); state(s);
+      const r0 = T.data.latestRound(), j = T.jobs.get();
+      if (r0 && String(r0.status) !== 'completed' && j && Date.now() - (j.startedAt || 0) > 60e3) await hist(tid, s);
+      return;
+    }
     if (D.t.status !== 'started') return state('tournament not in progress');
     const r = T.data.latestRound();
     const total = D.t.roundCount || D.t.duration || 0, last = !!total && D.rounds.length >= total;
@@ -190,12 +203,13 @@ var TDP = window.TDP || (window.TDP = {});
       }
       D.games = D.games.filter(g => g.roundId !== r.roundId).concat(fresh);
       const ft = T.finals.groupTies(D).filter(t => !t.tbDone);
-      if (ft.length) return state(ft[0].tbGame ? `waiting for Group ${ft[0].group}'s tiebreaker` : 'tie needs breaking first: ' + ft[0].why);
+      if (ft.length) { const s = ft[0].tbGame ? `waiting for Group ${ft[0].group}'s tiebreaker` : 'tie needs breaking first: ' + ft[0].why; await hist(tid, `${r.name}: all games approved - ${s}`); return state(s); }
       // item 101: Match Play itself (not this tab, which can lag a few seconds) says this round is still the newest and open
       const isOpen = async () => { const rs = await T.data.roundsNow(tid), x = rs[rs.length - 1]; return !!x && x.roundId === r.roundId && String(x.status) !== 'completed'; };
       if (!(await isOpen())) { T.data.refresh(true); return state('the round changed - checking again'); }
+      await hist(tid, `${r.name}: all games approved - countdown`);
       const go = await T.panel.showCountdown(`All games approved in ${r.name}. Closing the round${last ? '' : ' and starting the next one'} in`, 10, last ? 'Close now' : 'Start now');
-      if (!go || !(T.tstate[tid] || {}).auto) return state('cancelled - will check again');
+      if (!go || !(T.tstate[tid] || {}).auto) { await hist(tid, `${r.name}: countdown cancelled`); return state('cancelled - will check again'); }
       if (T.jobs.active() || !(await isOpen())) { T.data.refresh(true); return state('the round changed - checking again'); }
       const steps = [{ tid, page: 'matches', op: 'closeRound', args: { tid, roundId: r.roundId, name: r.name }, label: `Closing ${r.name}` }];
       const stt = T.tstate[tid] || {}, banksOn = /bank/i.test(D.t.arenaAssignment || '');
@@ -214,8 +228,9 @@ var TDP = window.TDP || (window.TDP = {});
         }
       }
       await T.jobs.start(last ? `Close ${r.name}` : `Close ${r.name} & start next round`, steps);
+      await hist(tid, last ? `closed ${r.name} (the last round)` : `closed ${r.name} and started the next round`);
       state(last ? `closing ${r.name} - that was the last round` : `closing ${r.name} and starting the next round`);
-    } catch (e) { state(T.jobs.isBusyErr(e) ? 'waiting for the running task' : 'error: ' + (e.message || e)); }
+    } catch (e) { const s = T.jobs.isBusyErr(e) ? waitWhy() : 'error: ' + (e.message || e); state(s); await hist(tid, s).catch(() => {}); }
     finally { autoBusy = false; }
   }
 
@@ -231,6 +246,12 @@ var TDP = window.TDP || (window.TDP = {});
       .catch(e => T.warn('auto', e))
       .finally(() => { autoRun = false; if (autoAgain) { autoAgain = false; setTimeout(autos, 0); } });
   }
+  // item 164: while auto close is on and a round is in progress, look every 10 s (not only when Match Play's data changes)
+  setInterval(() => {
+    if (off() || T.dead) return;
+    const D = T.data.D, st = D && D.tid ? T.tstate[D.tid] || {} : {}, r = D && D.t ? T.data.latestRound() : null;
+    if (st.auto && D.isTD && D.t.status === 'started' && r && String(r.status) !== 'completed' && !autoBusy && !autoRun) autoTick().catch(e => T.warn('auto', e));
+  }, 10e3);
   let jobWas = false;
   T.jobs.on(() => { const a = T.jobs.active(); if (jobWas && !a && !off() && T.data.D && T.data.D.t) setTimeout(autos, 1500); jobWas = a; });
   async function autoAssign() {

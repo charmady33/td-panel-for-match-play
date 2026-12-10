@@ -2,6 +2,12 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.41.0 - 2026-12-09
+- Auto close round & start next round looks every 10 seconds while a round is in progress (not only when Match Play's data changes), and says which task it is waiting for (item 164).
+- Auto close history: a small "Auto close history" fold on the Matches tab - turned on/off, all games approved, countdown, cancelled, closed and started, and why it waited (item 165).
+- Play order / finish boxes (Assign Bank/Order, Match Play's Results and Change player order, tie windows): typing a number selects the next player without one - start with any player, it wraps to the top, and the last one fills itself (item 167).
+- B Finals and lower: "Accept the tie" in the tie window for final places - no tiebreaker game, no warnings (Matches tab, tiebreaker card, auto close), and Submit to IFPA gives the players one shared place, with a line in the format notes; Undo in the same window (item 168).
+
 ## 0.40.3 - 2026-12-09
 - Finals check-in: "… are tied on N points for the next spot" kept showing after the tie was broken in Match Play (Resolve ties). Backups only count as tied while Match Play still gives them the same place (split qualifying: the same place in their group).
 

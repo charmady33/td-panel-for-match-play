@@ -234,7 +234,7 @@ TDP.finals = (() => {
       } else { t.tbOpen = false; t.tbDone = false; }   // another tie's tiebreaker in the same group isn't this one's
       // fallback: a tiebreaker recorded with the extension (when Matchplay didn't add a game)
       // (item 121: an order set by hand wins even when Matchplay added its own tiebreaker game)
-      const rec = T.ties && T.ties.gRec(D, t); if (rec && rec.status === 'done' && (!g || rec.method === 'manual')) { t.tbOpen = false; t.tbDone = true; t.ours = rec; }
+      const rec = T.ties && T.ties.gRec(D, t); if (rec && rec.status === 'done' && (!g || rec.method === 'manual' || rec.method === 'accept'))   /* item 168: an accepted tie needs no game */ { t.tbOpen = false; t.tbDone = true; t.ours = rec; }
     });
     return out;
   }

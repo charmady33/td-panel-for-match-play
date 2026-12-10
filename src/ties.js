@@ -100,7 +100,7 @@ TDP.ties = (() => {
       T.orderbox.attach(inp, {
         n, value: () => inp.value,
         free: () => { const used = new Set(row().filter(x => x !== inp).map(x => +x.value).filter(Boolean)); return [...Array(n)].map((_, k) => k + 1).filter(k => !used.has(k)); },
-        pick: v => { const k = row().indexOf(inp); onClick({ target: { closest: () => ({ dataset: { act: pre + 'Box', p: id, v } }) } }).then(() => { const nx = row()[k + 1]; if (nx && !nx.value) nx.focus(); }); },
+        pick: v => { const k = row().indexOf(inp); onClick({ target: { closest: () => ({ dataset: { act: pre + 'Box', p: id, v } }) } }).then(() => { const r = row(), nx = r.map((_, j) => r[(k + 1 + j) % r.length]).find(x => !x.value); if (nx) nx.focus(); }); },   // (item 167: next without a number, wrapping)
       });
     }
   }
@@ -367,11 +367,14 @@ table.rg td{border:0;padding:4px 10px;text-align:center}input.ob{width:36px;heig
   function finalsArenas(D) { return (D.t.arenas || []).filter(a => !a.tournamentArena || a.tournamentArena.status !== 'inactive'); }
   let gcur = null;
   function openGroup(D, gt) {
-    const r0 = gRec(D, gt); gcur = { gt, key: gKey(gt), mp: !!(gt.tbGame && gt.tbOpen) && !(r0 && r0.method === 'manual') };   // mp: Matchplay added the tiebreaker game - we only pick its arena
+    const r0 = gRec(D, gt); gcur = { gt, key: gKey(gt), mp: !!(gt.tbGame && gt.tbOpen) && !(r0 && (r0.method === 'manual' || r0.method === 'accept')) };   // mp: Matchplay added the tiebreaker game - we only pick its arena
     cur = null;
     if (!host) { host = document.createElement('div'); host.id = 'tdp-tb'; host.attachShadow({ mode: 'open' }); host.shadowRoot.addEventListener('click', onClick); host.shadowRoot.addEventListener('change', onChange); document.documentElement.appendChild(host); }
     gDraw();
   }
+  // item 168: B Finals and lower - a tie for final places can simply stay a tie (no game; shared place for IFPA)
+  const lowerDiv = D => { const f = (D.finals || []).find(x => x.tid === D.tid); return !!(f && f.linkIndex > 0); };
+  const acceptOpt = (D, gt) => gt.kind === 'final' && lowerDiv(D) ? `<button class="opt" data-act="gAccept"><b>Accept the tie</b><span>No game: they stay tied and share ${T.ord(gt.place)} (Submit to IFPA too). Match Play's tiebreaker game isn't needed.</span></button>` : '';
   function gDraw() {
     if (!host || !gcur) return;
     const D = T.data.D, gt = gcur.gt, rec = gStore(D)[gcur.key] || {}, ids = gt.ids;
@@ -388,15 +391,18 @@ table.rg td{border:0;padding:4px 10px;text-align:center}input.ob{width:36px;heig
           <div class="gap mt">${gcur.drawn.length ? '<button class="btn sm sec" data-act="gSetRand">Random pick (vote tied)</button>' : ''}<button class="btn sm sec" data-act="gIfpa">Redraw</button></div>`;
         foot = `<button class="btn sec" data-act="close">Cancel</button>`;
       } else {
-        body += `<div class="lab">Pick the tiebreaker game</div><div class="pick"><button class="opt" data-act="gHand"><b>Set order by hand</b><span>No game: type the order yourself and save (Match Play's tiebreaker game is then not needed).</span></button><button class="opt" data-act="gIfpa"><b>IFPA draw + vote</b><span>Recommended. Draws one Old (EM), Mid (SS) and New (DMD/LCD) game from this finals; the tied players vote.</span></button>
+        body += `<div class="lab">Pick the tiebreaker game</div><div class="pick">${acceptOpt(D, gt)}<button class="opt" data-act="gHand"><b>Set order by hand</b><span>No game: type the order yourself and save (Match Play's tiebreaker game is then not needed).</span></button><button class="opt" data-act="gIfpa"><b>IFPA draw + vote</b><span>Recommended. Draws one Old (EM), Mid (SS) and New (DMD/LCD) game from this finals; the tied players vote.</span></button>
           <button class="opt" data-act="gRandom"><b>Random game</b><span>One random game from this finals.</span></button></div>`;
         foot = `<button class="btn sec" data-act="close">Cancel</button>`;
       }
+    } else if (rec.status === 'done' && rec.method === 'accept') {
+      body += `<div class="callout ok">Tie accepted: ${ids.map(id => T.esc(gName(D, id))).join(', ')} share ${place(0)}. No tiebreaker game.</div>`;
+      foot = `<button class="btn sec" data-act="gForget">Undo</button><button class="btn" data-act="close">Close</button>`;
     } else if (rec.status === 'done') {
       body += `<div class="callout ok">${rec.method === 'manual' ? 'Order set by TD' : 'Tiebreaker'}${rec.game ? ` on <b>${T.esc(rec.game)}</b>${rec.tdSet ? ' (set by the TD)' : ''}` : ''}: ${rec.finish.map((id, i) => `${T.esc(gName(D, id))} ${place(i)}`).join(', ')}</div>`;
       foot = `<button class="btn sec" data-act="gForget">Clear result</button><button class="btn" data-act="close">Close</button>`;
     } else if (!rec.status) {
-      body += `<div class="lab">How to resolve</div><div class="pick"><button class="opt" data-act="gHand"><b>Set order by hand</b><span>No game: type the order yourself and save.</span></button><button class="opt" data-act="gIfpa"><b>IFPA draw + vote</b><span>Recommended. Draws one Old (EM), Mid (SS) and New (DMD/LCD) game from this finals; the tied players vote; you click the winning game, then enter the finish.</span></button>
+      body += `<div class="lab">How to resolve</div><div class="pick">${acceptOpt(D, gt)}<button class="opt" data-act="gHand"><b>Set order by hand</b><span>No game: type the order yourself and save.</span></button><button class="opt" data-act="gIfpa"><b>IFPA draw + vote</b><span>Recommended. Draws one Old (EM), Mid (SS) and New (DMD/LCD) game from this finals; the tied players vote; you click the winning game, then enter the finish.</span></button>
         <button class="opt" data-act="gRandom"><b>Random game</b><span>One random game from this finals, played now; you enter the finish.</span></button></div>`;
       foot = `<button class="btn sec" data-act="close">Cancel</button>`;
     } else if (rec.status === 'vote') {
@@ -417,6 +423,7 @@ table.rg td{border:0;padding:4px 10px;text-align:center}input.ob{width:36px;heig
     const D = T.data.D, gt = gcur.gt, key = gcur.key, rec = gStore(D)[key] || {};
     const drawn = () => { const all = finalsArenas(D), byEra = { EM: [], SS: [], DMD: [] }; all.forEach(x => { const e = T.banks.eraOf(x) === 'LCD' ? 'DMD' : T.banks.eraOf(x); if (byEra[e]) byEra[e].push(x); }); const out = [], used = new Set(); for (const [label, era] of [['Old', 'EM'], ['Mid', 'SS'], ['New', 'DMD']]) { let pool = byEra[era].filter(x => !used.has(x.arenaId)); if (!pool.length) pool = all.filter(x => !used.has(x.arenaId)); if (!pool.length) continue; const x = pool[Math.floor(Math.random() * pool.length)]; used.add(x.arenaId); out.push({ label, era: T.banks.eraOf(x), name: x.name }); } return out; };
     const base = { ids: gt.ids, place: gt.place, pts: gt.pts, roundId: gt.roundId, group: gt.group };
+    if (act === 'gAccept') { gcur.mp = false; await gSave(D, key, { ...base, status: 'done', method: 'accept', game: '', finish: [] }); close(); T.inpage.render(); return; }   // item 168
     if (act === 'gHand') { gcur.mp = false; await gSave(D, key, { ...base, status: 'playing', method: 'manual', game: '', order: gt.ids, finish: [] }); return gDraw(); }   // item 121
     if (gcur.mp) {
       const setArena = async name => {
