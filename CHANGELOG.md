@@ -2,6 +2,9 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.41.4 - 2026-12-09
+- Split qualifying: after a setting change in one group was copied to the others, switching to another group copied it back again ("Keeping the groups the same - Early Group: Scoring"). Right after a switch Match Play's page can still show that group's old settings; before copying anything the extension now checks the group's current settings with Match Play, and only a real change in that group is copied.
+
 ## 0.41.3 - 2026-12-09
 - Split qualifying: switching between the groups started "Keeping the groups the same" every time (e.g. "Late Group: Matches each round") although nothing had changed - a setting read as 2 in one place and "2" in another looked different. Values are now compared the same way (one more sync may run once after updating).
 

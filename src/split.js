@@ -238,22 +238,32 @@ TDP.split = (() => {
   async function syncCheck(D) {
     const s = D && D.split;
     if (!s || !s.groups.includes(D.tid) || T.isFrame || !D.isTD || !D.t || T.isDone(D.t) || !Array.isArray(D.t.arenas) || syncing || T.jobs.active()) return;   // (item 152: never from a completed group)
-    const now = cfg(D.t), snap = (T.tstate[D.tid] || {}).splitSnap;
+    let tNow = D.t, now = cfg(tNow);
+    const snap = (T.tstate[D.tid] || {}).splitSnap;
     if (!snap) { await T.saveT(D.tid, { splitSnap: now }); return; }   // first look: nothing to copy yet
-    const keys = Object.keys(KEYS).filter(k => snap[k] !== undefined && now[k] !== undefined && snap[k] !== now[k]), cutCh = snap.cut !== now.cut;
-    const added = Object.keys(now.arenas).filter(n => !(n in snap.arenas)), gone = Object.keys(snap.arenas).filter(n => !(n in now.arenas));
-    const flip = Object.keys(now.arenas).filter(n => n in snap.arenas && snap.arenas[n] !== now.arenas[n]);
-    if (!keys.length && !cutCh && !added.length && !gone.length && !flip.length) return;
+    const diff = () => {
+      const keys = Object.keys(KEYS).filter(k => snap[k] !== undefined && now[k] !== undefined && snap[k] !== now[k]), cutCh = snap.cut !== now.cut;
+      const added = Object.keys(now.arenas).filter(n => !(n in snap.arenas)), gone = Object.keys(snap.arenas).filter(n => !(n in now.arenas));
+      const flip = Object.keys(now.arenas).filter(n => n in snap.arenas && snap.arenas[n] !== now.arenas[n]);
+      return { keys, cutCh, added, gone, flip, any: keys.length || cutCh || added.length || gone.length || flip.length };
+    };
+    if (!diff().any) return;
     syncing = true;
     try {
+      // 0.41.4: right after switching groups, Match Play's page can still show this group's old settings (from before the other
+      // group's change was copied here) - that looked like a change made here and was copied back. Match Play itself decides:
+      const fresh = await T.data.loadTournament(D.tid, 0, true, true).catch(() => null);
+      if (fresh && Array.isArray(fresh.arenas)) { tNow = fresh; now = cfg(fresh); }
+      const { keys, cutCh, added, gone, flip, any } = diff();
+      if (!any) return;   // (nothing changed here after all)
       const steps = [], targets = [], said = [], snaps = [];   // (item 130: the snapshots are saved only once the task has started)
       for (const g of s.groups) {
         if (g === D.tid) continue;
         const tg = await T.data.loadTournament(g, 0); if (!tg || T.isDone(tg)) continue;   // (item 152: never into a completed group)
         const name = nameOf(s, g, tg), before = cfg(tg), labels = keys.filter(k => tg[k] === undefined || norm(tg[k]) !== now[k]).map(k => KEYS[k]);
         if (labels.length) { targets.push({ tid: g, name, labels }); said.push(`${name}: ${labels.join(', ')}`); }
-        if (cutCh && before.cut !== now.cut && !said.some(x => /Bracket size/.test(x)) && !(D.finals || []).some(f => f.tid === s.finals && T.isDone(f.t))) { const per = +((D.t.playoffsCutoffs || [])[0] || {}).value || 0; if (per) { steps.push({ tid: s.finals, page: 'overview', op: 'bracketSize', args: { size: per * s.groups.length }, label: `Finals: Bracket size ${per * s.groups.length}` }); said.push(`Finals: Bracket size ${per * s.groups.length}`); } }   // (item 131)
-        if (cutCh && before.cut !== now.cut) { steps.push({ tid: g, page: 'overview', op: 'setCutoffs', args: { lines: (D.t.playoffsCutoffs || []).map(c => ({ above: +c.value, text: c.text || '' })) }, label: `${name}: cutoff line` }); said.push(`${name}: cutoff line`); }
+        if (cutCh && before.cut !== now.cut && !said.some(x => /Bracket size/.test(x)) && !(D.finals || []).some(f => f.tid === s.finals && T.isDone(f.t))) { const per = +((tNow.playoffsCutoffs || [])[0] || {}).value || 0; if (per) { steps.push({ tid: s.finals, page: 'overview', op: 'bracketSize', args: { size: per * s.groups.length }, label: `Finals: Bracket size ${per * s.groups.length}` }); said.push(`Finals: Bracket size ${per * s.groups.length}`); } }   // (item 131)
+        if (cutCh && before.cut !== now.cut) { steps.push({ tid: g, page: 'overview', op: 'setCutoffs', args: { lines: (tNow.playoffsCutoffs || []).map(c => ({ above: +c.value, text: c.text || '' })) }, label: `${name}: cutoff line` }); said.push(`${name}: cutoff line`); }
         const ta = before.arenas, am = {}; for (const a of tg.arenas || []) am[a.name] = a.arenaId;
         const add = added.filter(n => !(n in ta));
         if (add.length) { steps.push({ tid: g, page: 'arenas', op: 'copyArenas', args: { names: add }, label: `${name}: adding ${add.join(', ')}` }); said.push(`${name}: + ${add.join(', ')}`); }

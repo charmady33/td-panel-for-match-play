@@ -160,6 +160,16 @@ const st = id => S[id].map(([playerId, position, points]) => ({ playerId, positi
   ok(sync.snap501 && sync.snap501.duration === '10' && sync.snap501.arenas.Aztec === 'on', '128 Early\'s snapshot set ahead (no echo back)');
   const same = await page.evaluate(() => { const a = TDP.split.cfg({ gamesPerRound: '2', pointsMap: [['7'], ['7', '1']], seeding: 'random' }), b = TDP.split.cfg({ gamesPerRound: 2, pointsMap: [[7], [7, 1]], seeding: 'random' }); return a.gamesPerRound === b.gamesPerRound && a.pointsMap === b.pointsMap && a.seeding === b.seeding; });
   ok(same, '0.41.3 "2" (API) and 2 (page) are the same setting - no sync every time you switch groups');
+  // 0.41.4: the page still shows this group's old setting right after switching (Match Play hasn't caught up) - Match Play's
+  // own current settings are checked first, so nothing is copied back
+  const stale = await page.evaluate(async () => {
+    window.__jobs = []; TDP.jobs.start = async (t, s) => { window.__jobs.push(t); };
+    const D = TDP.data.D; TDP.api.clear();
+    await TDP.saveT(D.tid, { splitSnap: TDP.split.cfg({ ...D.t, duration: 10, arenas: [{ arenaId: 1, name: 'Aztec', tournamentArena: { status: 'active' } }] }) });
+    await TDP.split.syncCheck({ ...D, t: { ...D.t, status: 'started', duration: 12, arenas: [{ arenaId: 1, name: 'Aztec', tournamentArena: { status: 'active' } }] } });
+    return window.__jobs.length;
+  });
+  ok(stale === 0, '0.41.4 old settings still on the page after switching groups: nothing copied back (' + stale + ' tasks)');
   T501.status = T502.status = 'completed';
   // the settings drivers on a mock "Update Number of rounds" / radio window
   const drv = await page.evaluate(async () => {
