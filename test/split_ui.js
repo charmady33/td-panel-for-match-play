@@ -58,6 +58,11 @@ const st = id => S[id].map(([playerId, position, points]) => ({ playerId, positi
   const st134 = await page.evaluate(() => { const r = document.getElementById('tdp-embed').shadowRoot; const rows = [...r.querySelectorAll('tr')].map(t => t.textContent.replace(/\s+/g, ' ')); return { out: rows.some(x => /E1.*Not playing.*Undo/.test(x)), next: rows.filter(x => /Tied for next for Early/.test(x)).map(x => x.match(/E\d/)[0]), tie: !!r.querySelector('[data-act=tie]') }; });
   ok(st134.out && st134.next.join() === 'E4,E5', '171 Not playing -> E4/E5 tied for next for Early: ' + JSON.stringify(st134));
   ok(st134.tie, '132 E4 / E5 tied on 66 -> Break tie');
+  // 177: E4 ticked for E1's spot -> the spot is filled: nobody else is Next for Early, no tie
+  const st177 = await page.evaluate(async () => { const r = document.getElementById('tdp-embed').shadowRoot; const c = [...r.querySelectorAll('input.ck[data-p]')].find(b => b.closest('tr').textContent.includes('E4')); c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(x => setTimeout(x, 500));
+    const rows = [...r.querySelectorAll('tr')].map(t => t.textContent.replace(/\s+/g, ' ')); const res = { next: rows.filter(x => /(Next|Tied for next) for Early/.test(x)).map(x => x.match(/E\d/)[0]), tie: !!r.querySelector('[data-act=tie]') };
+    const cl = r.querySelector('[data-act=clear]'); if (cl) cl.click(); await new Promise(x => setTimeout(x, 500)); res.back = !!r.querySelector('[data-act=tie]'); return res; });
+  ok(!st177.next.length && !st177.tie && st177.back, '177 the open spot filled -> no more Next for Early / tie: ' + JSON.stringify(st177));
   // 0.40.3: a tie already broken in Match Play (different places) is no tie
   const broken = await page.evaluate(async () => { const D = TDP.data.D, keep = D.standings; D.standings = keep.map(r => r.p && r.p.name === 'E5' || (TDP.data.playerMap(D.qual)[r.playerId] || {}).name === 'E5' ? { ...r, groupPosition: 5 } : r); TDP.embed.render(); await new Promise(x => setTimeout(x, 300)); const t = !!document.getElementById('tdp-embed').shadowRoot.querySelector('[data-act=tie]'); D.standings = keep; TDP.embed.render(); await new Promise(x => setTimeout(x, 300)); return t; });
   ok(!broken, '0.40.3 tie already broken in Match Play: no Break tie');

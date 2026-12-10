@@ -128,7 +128,10 @@ tr.capped td{opacity:.55}
       const gOf = r => D.split ? r.splitGroup : 0, gName = g => g && D.split ? T.split.nameOf(D.split, g, null).replace(/\s*group$/i, '') : '';
       const next = new Set(), tied = new Set(), ties = [];
       for (const g of [...new Set(x.picks.map(gOf))]) {
-        const open = x.picks.filter(r => gOf(r) === g && isOut(r.playerId)).length; if (!open) continue;
+        // item 177: spots opened by Not playing, minus the ones already filled (a backup or added player of this group checked in / ticked)
+        const grpOf = id => { const r = T.finals.order(D).find(q => q.playerId === id); return r ? gOf(r) : null; };
+        const filled = [...ids].filter(id => wantOf(id) && !x.picks.some(r => r.playerId === id) && grpOf(id) === g).length;
+        const open = x.picks.filter(r => gOf(r) === g && isOut(r.playerId)).length - filled; if (open <= 0) continue;
         const cand = bOrd(D, x.backups.filter(r => gOf(r) === g && !isOut(r.playerId) && !wantOf(r.playerId)));
         cand.slice(0, open).forEach(r => next.add(r.playerId));
         // a tie at the last spot that opened: those players play it off (only within the group)
@@ -284,7 +287,9 @@ tr.capped td{opacity:.55}
     const next = new Set(), tied = new Set(), ties = [];
     for (const x of divs) {
       if (!x.finals) continue;
-      const outs = outOf(x.finals.tid), open = x.picks.filter(r => outs[r.playerId]).length; if (!open) continue;
+      const outs = outOf(x.finals.tid), cnt = new Set([...Object.keys(x.inFinals), ...Object.keys(pendOf(x.finals.tid))].map(Number));
+      const filled = [...cnt].filter(id => wantOf(x, id) && !x.picks.some(r => r.playerId === id)).length;   // item 177: spots already filled
+      const open = x.picks.filter(r => outs[r.playerId]).length - filled; if (open <= 0) continue;
       const cand = bOrd(D, x.backups.filter(r => !outs[r.playerId] && !wantOf(x, r.playerId)));
       cand.slice(0, open).forEach(r => next.add(r.playerId));
       const pts = r => Number(r.points), last = cand[open - 1];

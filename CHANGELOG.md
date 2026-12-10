@@ -2,6 +2,9 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.41.8 - 2026-12-10
+- Finals check-in: "Next for Early" counted every Not playing spot, even the ones a backup had already filled - so with several no-shows replaced, many more backups showed Next than there were open spots (and ticking one filled the finals). Spots already filled by a checked-in or ticked backup now count, so Next only marks the backups for the spots still open (item 177).
+
 ## 0.41.7 - 2026-12-10
 - Finals check-in (split qualifying): the Early / Late filter now also hides the other group's "Added" players (backups already checked in) - Early showed "Added · Late" rows (item 176).
 

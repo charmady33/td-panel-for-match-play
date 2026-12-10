@@ -1,7 +1,7 @@
 // TD Panel for Match Play - shared helpers. Every file adds to the one global namespace TDP.
 /* global chrome */
 var TDP = window.TDP || (window.TDP = {});
-TDP.VERSION = '0.41.7';
+TDP.VERSION = '0.41.8';
 // a completed tournament: nothing is changed in it by itself (labels, players, games, banks, arenas)
 TDP.isDone = t => !!t && String(t.status) === 'completed';
 // item 153: an event still being run - planned or in progress, and it started (or had a game / round) in the last 3 days.
