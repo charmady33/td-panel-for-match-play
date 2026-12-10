@@ -225,8 +225,11 @@ TDP.split = (() => {
   // ---------- item 128: the groups stay matched - change one, the others follow (automatically, any group, always) ----------
   const KEYS = { seeding: 'Seeding', pairing: 'Player pairing', duration: 'Number of rounds', playerOrder: 'Player order', playerOrderOpen: 'Manage player order', arenaAssignment: 'Arena assignment', gamesPerRound: 'Matches each round', pointsMap: 'Scoring', tiebreaker: 'Automatic tiebreaker', suggestions: 'Suggested results' };
   const arenaMap = t => { const o = {}; for (const a of (t && t.arenas) || []) o[a.name] = a.tournamentArena && a.tournamentArena.status === 'inactive' ? 'off' : 'on'; return o; };
+  // 0.41.3: one way of writing a value - Match Play's page has 2, the API can have "2" (that looked like a change every time
+  // you switched groups, and "Keeping the groups the same" ran again and again)
+  const norm = v => JSON.stringify(v, (k, x) => (typeof x === 'string' && x.trim() !== '' && !isNaN(+x) ? +x : x));
   function cfg(t) {
-    const o = {}; for (const k of Object.keys(KEYS)) if (t[k] !== undefined) o[k] = JSON.stringify(t[k]);   // (a value the data doesn't have isn't a change)
+    const o = {}; for (const k of Object.keys(KEYS)) if (t[k] !== undefined) o[k] = norm(t[k]);   // (a value the data doesn't have isn't a change)
     o.cut = JSON.stringify((t.playoffsCutoffs || []).map(c => [+c.value, c.text || '']));
     o.arenas = arenaMap(t);
     return o;
@@ -247,7 +250,7 @@ TDP.split = (() => {
       for (const g of s.groups) {
         if (g === D.tid) continue;
         const tg = await T.data.loadTournament(g, 0); if (!tg || T.isDone(tg)) continue;   // (item 152: never into a completed group)
-        const name = nameOf(s, g, tg), before = cfg(tg), labels = keys.filter(k => tg[k] === undefined || JSON.stringify(tg[k]) !== now[k]).map(k => KEYS[k]);
+        const name = nameOf(s, g, tg), before = cfg(tg), labels = keys.filter(k => tg[k] === undefined || norm(tg[k]) !== now[k]).map(k => KEYS[k]);
         if (labels.length) { targets.push({ tid: g, name, labels }); said.push(`${name}: ${labels.join(', ')}`); }
         if (cutCh && before.cut !== now.cut && !said.some(x => /Bracket size/.test(x)) && !(D.finals || []).some(f => f.tid === s.finals && T.isDone(f.t))) { const per = +((D.t.playoffsCutoffs || [])[0] || {}).value || 0; if (per) { steps.push({ tid: s.finals, page: 'overview', op: 'bracketSize', args: { size: per * s.groups.length }, label: `Finals: Bracket size ${per * s.groups.length}` }); said.push(`Finals: Bracket size ${per * s.groups.length}`); } }   // (item 131)
         if (cutCh && before.cut !== now.cut) { steps.push({ tid: g, page: 'overview', op: 'setCutoffs', args: { lines: (D.t.playoffsCutoffs || []).map(c => ({ above: +c.value, text: c.text || '' })) }, label: `${name}: cutoff line` }); said.push(`${name}: cutoff line`); }

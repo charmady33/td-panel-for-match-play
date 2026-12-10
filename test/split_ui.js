@@ -158,6 +158,8 @@ const st = id => S[id].map(([playerId, position, points]) => ({ playerId, positi
   const js = JSON.stringify(sync.jobs).replace(/\\/g, '');
   console.log('dbg', JSON.stringify(sync.dbg)); ok(/502:readSettings/.test(js) && /"Number of rounds"/.test(js) && /501:copyArenas:\{"names":\["Aztec"\]\}/.test(js), '128 Late changed -> read there, Early follows: ' + js.slice(0, 300));
   ok(sync.snap501 && sync.snap501.duration === '10' && sync.snap501.arenas.Aztec === 'on', '128 Early\'s snapshot set ahead (no echo back)');
+  const same = await page.evaluate(() => { const a = TDP.split.cfg({ gamesPerRound: '2', pointsMap: [['7'], ['7', '1']], seeding: 'random' }), b = TDP.split.cfg({ gamesPerRound: 2, pointsMap: [[7], [7, 1]], seeding: 'random' }); return a.gamesPerRound === b.gamesPerRound && a.pointsMap === b.pointsMap && a.seeding === b.seeding; });
+  ok(same, '0.41.3 "2" (API) and 2 (page) are the same setting - no sync every time you switch groups');
   T501.status = T502.status = 'completed';
   // the settings drivers on a mock "Update Number of rounds" / radio window
   const drv = await page.evaluate(async () => {

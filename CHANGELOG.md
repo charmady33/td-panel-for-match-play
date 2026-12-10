@@ -2,6 +2,9 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.41.3 - 2026-12-09
+- Split qualifying: switching between the groups started "Keeping the groups the same" every time (e.g. "Late Group: Matches each round") although nothing had changed - a setting read as 2 in one place and "2" in another looked different. Values are now compared the same way (one more sync may run once after updating).
+
 ## 0.41.2 - 2026-12-09
 - Complete tournament (B Finals with an accepted tie): Match Play's "Tournament has 1 match still in progress" warning is hidden when the only open matches are the tiebreaker games of ties you accepted (item 169).
 
