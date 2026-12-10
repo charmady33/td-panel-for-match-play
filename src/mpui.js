@@ -444,6 +444,34 @@ TDP.mp = (() => {
     T.click(await needBtn(/^Update$/, d)); await dialogClosed();
     return true;
   }
+  // item 172: Players tab -> the player's side panel -> Remove player (a finals that hasn't started: unticked = gone, not Inactive)
+  async function removePlayer(id) {
+    const base = location.pathname.replace(/\/players.*$/, '/players');
+    const a = await T.waitFor(() => document.querySelector(`main a[href$="/players/${id}"]`), 6000) || fail('Remove player: the player is not on the Players tab (already removed?).');
+    a.click();
+    const b = await T.waitFor(() => [...document.querySelectorAll('button')].filter(T.visible).find(x => T.txt(x) === 'Remove player'), 6000) || fail('Remove player: Match Play\'s "Remove player" link did not show.');
+    T.click(b);
+    // Match Play may ask first: its own confirm button
+    const d = await T.waitFor(() => T.dialog(), 2500);
+    if (d) { const ok = T.findBtn(d, /^(Remove( player)?|Yes|Confirm|Delete)$/); if (!ok) fail('Remove player: could not confirm in Match Play\'s window.'); T.click(ok); await dialogClosed(); }
+    await T.waitFor(() => !document.querySelector(`main a[href$="/players/${id}"]`), 8000, 100);
+    if (location.pathname !== base) { const tab = document.querySelector(`a[href$="${base}"]`); if (tab) { tab.click(); await T.sleep(400); } }   // (the side panel closed: back on the list)
+  }
+  // item 170: Overview -> Linked arenas -> Manage tournaments: take these out (Remove on their row)
+  async function unlinkArenas(names) {
+    T.click(await needBtn(/^Manage tournaments$/, document.querySelector('main')));
+    const d = await needDialog();
+    let done = 0;
+    for (const n of names) {
+      const row = [...d.querySelectorAll('div')].filter(e => T.txt(e).startsWith(n) && T.findBtn(e, /^Remove$/)).sort((a, b) => T.txt(a).length - T.txt(b).length)[0];
+      if (!row) continue;   // not linked (already removed)
+      T.click(T.findBtn(row, /^Remove$/)); await T.sleep(800);
+      const c = T.dialog(); if (c && c !== d) { const ok = T.findBtn(c, /^(Remove|Yes|Confirm)$/); if (ok) { T.click(ok); await T.sleep(800); } }
+      done++;
+    }
+    const c = T.dialog() && (T.findBtn(T.dialog(), 'Close') || T.findBtn(T.dialog(), 'Cancel')); if (c) { T.click(c); await dialogClosed(); }
+    return done;
+  }
   // Overview -> Linked arenas -> Add: link these tournaments (Match Play then keeps them off the same machine at once) - item 129
   async function linkArenas(names) {
     T.click(await needBtn(/^Manage tournaments$/, document.querySelector('main')));
@@ -700,5 +728,5 @@ TDP.mp = (() => {
     await T.waitFor(() => { const r = row(); return r && ![...r.querySelectorAll('button, a')].some(x => T.txt(x) === want); }, 5000, 50); await T.sleep(150);
     return true;
   }
-  return { addExisting, readSetting, setSetting, linkArenas, createTournament, renameTournament, createMatches, setArenaActive, rankLabels, setCutoffs, createPlayoff, deleteTournament, setPlayerOrder, roundArenas, addTestPlayers, addTestArenas, setArenaById, setGameArena, gameCard, goTab, setLabels, bulk, addFromQualifying, setSeeds, closeRound, startNextRound, publishRound, createBank, setBankArenas, assignBank, enterResults, addArenas, resolveTie };
+  return { addExisting, readSetting, setSetting, linkArenas, unlinkArenas, removePlayer, createTournament, renameTournament, createMatches, setArenaActive, rankLabels, setCutoffs, createPlayoff, deleteTournament, setPlayerOrder, roundArenas, addTestPlayers, addTestArenas, setArenaById, setGameArena, gameCard, goTab, setLabels, bulk, addFromQualifying, setSeeds, closeRound, startNextRound, publishRound, createBank, setBankArenas, assignBank, enterResults, addArenas, resolveTie };
 })();

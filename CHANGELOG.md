@@ -2,6 +2,12 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.42.0 - 2026-12-10
+- Split qualifying: each group is linked only to the finals in Match Play's Linked arenas, no longer to the other groups - linked groups can't use a machine in use in the other group, so with Early and Late playing at once Match Play said "no arena available". For events already set up, the Split qualifying window (on a group) offers "Remove the group-to-group links" (the finals link stays) (item 170).
+- Finals check-in: a finals that hasn't started - unticking a checked-in player (or Not playing on an Inactive one) removes them from the finals with Match Play's Remove player, instead of leaving them Inactive. A player moving up from B to A is removed from B the same way. Once the finals has started, check-in is locked as before (item 172).
+- Finals check-in: the tie note says which spot it's for - "for the open spot", "for the last open spot (8 of 8)" or "for the last 2 of 8 open spots" (item 174).
+- Finals check-in (split qualifying): a count per group next to the total ("Early: 12 / 16 · Late: 15 / 16"); once a group has all its spots filled, its other backups are greyed out with "Early is full (16 of 16)" (item 175).
+
 ## 0.41.8 - 2026-12-10
 - Finals check-in: "Next for Early" counted every Not playing spot, even the ones a backup had already filled - so with several no-shows replaced, many more backups showed Next than there were open spots (and ticking one filled the finals). Spots already filled by a checked-in or ticked backup now count, so Next only marks the backups for the spots still open (item 177).
 

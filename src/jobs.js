@@ -108,6 +108,8 @@ TDP.jobs = (() => {
     },
     async deactivate(a) { await T.mp.bulk(a.ids, 'Deactivate'); },
     async activate(a) { await T.mp.bulk(a.ids, 'Activate'); },
+    async removePlayers(a) { for (const id of a.ids) { await T.mp.removePlayer(id); await note(`Removed ${(a.names || {})[id] || 'player ' + id}`); } return `${a.ids.length} removed`; },   // item 172
+    async unlinkArenas(a) { const n = await T.mp.unlinkArenas(a.names); return n ? `${n} unlinked` : 'nothing to unlink'; },   // item 170
     async seeds(a) { await T.mp.setSeeds(a.names); },
     // item 72: Matchplay's own Set rank labels for each IFPA rank range (only = players without labels: new ones)
     async eligApply(a) {
@@ -204,9 +206,9 @@ TDP.jobs = (() => {
       if (!b || !b.finals || b.groups.length < 2) throw new Error('Split qualifying: a group or the finals was not created.');
       await T.split.link(b.groups, b.finals, b.names);
       await T.store.del(k);
-      // item 129: Match Play's own Linked arenas between the groups (never on the same machine at once)
+      // item 170 (was 129): each group is linked to the finals in Match Play's Linked arenas - not to the other groups (they may play at the same time)
       // (item 139: the finals too - so any computer can tell they belong together)
-      if (a.full) { const full = x => (a.full || {})[x] || (a.full || {})[b.names[x]] || (b.full || {})[x] || b.names[x]; const more = b.groups.map((g, i) => ({ tid: g, page: 'overview', op: 'linkArenas', args: { names: [...b.groups.slice(i + 1), b.finals].map(full) }, label: `${b.names[g]}: Linked arenas with the other group${b.groups.length > 2 ? 's' : ''} and the finals` }));
+      if (a.full) { const full = x => (a.full || {})[x] || (a.full || {})[b.names[x]] || (b.full || {})[x] || b.names[x]; const more = b.groups.map((g, i) => ({ tid: g, page: 'overview', op: 'linkArenas', args: { names: [b.finals].map(full) }, label: `${b.names[g]}: Linked arenas with the other group${b.groups.length > 2 ? 's' : ''} and the finals` }));
         if (more.length) { job.steps.splice(job.i + 1, 0, ...more); await save(); } }
       return `${b.groups.length} groups linked to the finals`;
     },

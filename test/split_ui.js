@@ -97,6 +97,15 @@ const st = id => S[id].map(([playerId, position, points]) => ({ playerId, positi
   await page.evaluate(async () => { const r = document.getElementById('tdp-embed').shadowRoot; for (const k of [0, 1, 2]) { const c = r.querySelectorAll('input.ck')[k]; c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(x => setTimeout(x, 100)); } r.querySelector('[data-act=now]').click(); await new Promise(x => setTimeout(x, 1500)); });
   const job = await page.evaluate(() => JSON.stringify((window.__jobs[0] || {}).s && window.__jobs[0].s.map(x => x.op + ':' + JSON.stringify(x.args && (x.args.names || x.args.ids)))));
   ok(/addPlayers:\[\\?"(E1|L1|L2)\\?",/.test(job || '') && (job || '').replace(/\\/g, '').includes('seeds:["L1","E1","L2"]'), '116 Confirm: add + seeds in combined order: ' + job);
+  // 175: a count per group in the finals header; 172: unticking a checked-in player of a finals not started -> removed (not Inactive)
+  const r172 = await page.evaluate(async () => { const T = TDP, D = T.data.D, sl = ms => new Promise(x => setTimeout(x, ms)); window.__jobs = []; T.jobs.start = async (t, s) => { window.__jobs.push({ t, s }); };
+    const e1 = T.finals.order(D).find(r => r.p.name === 'E1'); const ft = D.finals[0].t; D.finals[0].t = { ...ft, players: [...(ft.players || []), { ...e1.p, playerId: e1.playerId, tournamentPlayer: { status: 'active' } }] };
+    T.embed.render(); await sl(300); const r = document.getElementById('tdp-embed').shadowRoot; const head = (r.querySelector('.ch') || {}).textContent || '';
+    const c = [...r.querySelectorAll('input.ck[data-p]')].find(b => b.closest('tr').textContent.includes('E1')); c.checked = false; c.dispatchEvent(new Event('change', { bubbles: true })); await sl(150);
+    r.querySelector('[data-act=now]').click(); await sl(1500); D.finals[0].t = ft; T.embed.render(); await sl(200);
+    return { head: head.replace(/\s+/g, ' '), ops: ((window.__jobs[0] || {}).s || []).map(x => x.op) }; });
+  ok(/Early: 1 \/ \d+/.test(r172.head) && /Late: 0 \/ \d+/.test(r172.head), '175 per-group count in the header: ' + r172.head);
+  ok(r172.ops.includes('removePlayers') && !r172.ops.includes('deactivate'), '172 untick before the finals starts -> removePlayers: ' + r172.ops.join());
   // 117: Standings tab of the Early group: boxes + Confirm
   path0 = '/tournaments/501/standings';
   await page.goto('https://app.matchplay.events' + path0);

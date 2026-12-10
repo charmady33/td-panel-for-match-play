@@ -162,7 +162,7 @@ TDP.split = (() => {
       <div class="lab mt">Finals</div>
       <label class="gap"><input type="radio" name="fin" data-w="fin" value="existing" ${W.fin === 'existing' ? 'checked' : ''}> Existing finals <input type="text" data-w="finId" value="${T.esc(W.finId)}" placeholder="Match Play ID or link" style="max-width:220px"></label>
       <label class="gap mt"><input type="radio" name="fin" data-w="fin" value="create" ${W.fin === 'create' ? 'checked' : ''}> Create the finals <select data-w="format" style="max-width:240px">${FORMATS.map(([k, n]) => `<option value="${k}"${W.format === k ? ' selected' : ''}>${n}</option>`).join('')}</select> <input type="text" data-w="fname" value="${T.esc(W.fname)}" style="max-width:140px"></label>
-      </div><div class="df">${D.split ? '<button class="btn sec" data-w="unlink" style="margin-right:auto">Unlink</button>' : ''}<button class="btn sec" data-w="cancel">Cancel</button><button class="btn" data-w="save">Save</button></div></div></div></div>`;
+      </div>${D.split && D.split.groups.includes(D.tid) && (D.t.linkedTournaments || []).some(l => l.linkType === 'arena' && D.split.groups.includes(l.tournamentId) && l.tournamentId !== D.tid) ? `<div class="callout warn" style="margin:8px 0">The groups are linked to each other in Match Play's Linked arenas, so a machine in use in one group can't be given to the other (no arena available when both play at once). Each group only needs its link to the finals. <button class="btn sm" data-w="ungroup">Remove the group-to-group links</button></div>` : ''}<div class="df">${D.split ? '<button class="btn sec" data-w="unlink" style="margin-right:auto">Unlink</button>' : ''}<button class="btn sec" data-w="cancel">Cancel</button><button class="btn" data-w="save">Save</button></div></div></div></div>`;
   }
   async function onWin(e) {
     const el = e.target, k = el.dataset && el.dataset.w; if (!k || !wst) return;
@@ -180,6 +180,15 @@ TDP.split = (() => {
     if (k === 'rm') { R.splice(i, 1); return drawWin(); }
     if (k === 'up' || k === 'down') { const j = k === 'up' ? i - 1 : i + 1; [R[i], R[j]] = [R[j], R[i]]; return drawWin(); }
     if (k === 'cancel') { win.remove(); win = null; return; }
+    // item 170: take the other groups out of each group's Linked arenas (the finals link stays)
+    if (k === 'ungroup') {
+      const sp = T.data.D.split, fulls = {};
+      for (const id of sp.groups) { const t = await T.data.loadTournament(id, 60e3).catch(() => null); if (t) fulls[id] = t.name; }
+      const steps = sp.groups.slice(0, -1).map((g, i) => ({ tid: g, page: 'overview', op: 'unlinkArenas', args: { names: sp.groups.slice(i + 1).map(x => fulls[x]).filter(Boolean) }, label: `${nameOf(sp, g, null)}: remove the other groups from Linked arenas` }));
+      win.remove(); win = null;
+      try { await T.jobs.start('Groups: Linked arenas', steps); } catch (e) { T.panel.say(e.message, 'err'); }
+      return;
+    }
     if (k === 'unlink') { if (!confirm('Unlink these groups and the finals? (Match Play\'s Linked arenas stay - remove them on the Overview if you like.)')) return; await unlink(T.data.D.tid); win.remove(); win = null; return T.data.refresh(true); }
     if (k === 'save') {
       const D = T.data.D, ids = R.map(r => idOf(r.id)), fid = wst.fin === 'existing' ? idOf(wst.finId) : null;
@@ -206,7 +215,7 @@ TDP.split = (() => {
       const ov = await overlap(T.data.D).catch(() => []);
       T.panel.say(`Split qualifying linked${ov.length ? ` - note: ${ov.map(x => x.name).join(', ')} ${ov.length === 1 ? 'is' : 'are'} in more than one group` : ''}.`, ov.length ? 'err' : undefined);
       const fulls = {}; for (const id of [...ids, fin.existing]) { const t = await T.data.loadTournament(id, 60e3).catch(() => null); if (t) fulls[id] = t.name; }
-      const steps = ids.map((g, i) => ({ tid: g, page: 'overview', op: 'linkArenas', args: { names: [...ids.slice(i + 1), fin.existing].map(x => fulls[x]).filter(Boolean) }, label: `${names[g]}: Linked arenas` }));
+      const steps = ids.map((g, i) => ({ tid: g, page: 'overview', op: 'linkArenas', args: { names: [fin.existing].map(x => fulls[x]).filter(Boolean) }, label: `${names[g]}: Linked arenas` }));
       try { await T.jobs.start('Linking the groups in Match Play', steps); } catch (e) { /* busy: the link itself is saved */ }
       return T.data.refresh(true);
     }
