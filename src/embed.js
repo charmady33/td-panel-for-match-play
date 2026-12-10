@@ -126,21 +126,21 @@ tr.capped td{opacity:.55}
       // item 134: "Not playing" (saved for this finals); item 132: the next backup(s) in line - per group with split qualifying
       const outs = (T.tstate[D.tid] || {}).ckOut || {}, isOut = id => !!outs[id];
       const gOf = r => D.split ? r.splitGroup : 0, gName = g => g && D.split ? T.split.nameOf(D.split, g, null).replace(/\s*group$/i, '') : '';
-      const next = new Set(), ties = [];
+      const next = new Set(), tied = new Set(), ties = [];
       for (const g of [...new Set(x.picks.map(gOf))]) {
         const open = x.picks.filter(r => gOf(r) === g && isOut(r.playerId)).length; if (!open) continue;
         const cand = bOrd(D, x.backups.filter(r => gOf(r) === g && !isOut(r.playerId) && !wantOf(r.playerId)));
         cand.slice(0, open).forEach(r => next.add(r.playerId));
         // a tie at the last spot that opened: those players play it off (only within the group)
         const pts = r => Number(r.points), last = cand[open - 1];
-        if (last && cand[open] && tiedNow(cand[open], last)) { const rows = cand.filter(r => tiedNow(r, last)); if (!(bSet(D, rows.map(r => r.playerId)))) ties.push({ g, rows }); }
+        if (last && cand[open] && tiedNow(cand[open], last)) { const rows = cand.filter(r => tiedNow(r, last)); if (!(bSet(D, rows.map(r => r.playerId)))) { ties.push({ g, rows }); rows.forEach(r => { next.delete(r.playerId); tied.add(r.playerId); }); } }   // item 171: an unbroken tie -> they're all "Tied for next", nobody is Next yet
       }
       const row = (r, label, isBackup) => {
         const pend = pending.get(r.playerId), working = inJob.get(r.playerId), want = wantOf(r.playerId);
         if (isOut(r.playerId)) return `<tr class="capped"><td><input class="ck" type="checkbox" disabled></td><td class="small">${label}${gName(gOf(r)) ? ` · ${T.esc(gName(gOf(r)))}` : ''}</td><td>${T.esc(r.p.name)}</td><td><span class="badge b-rose">Not playing</span> <button class="link" data-act="undo" data-p="${r.playerId}" data-div="${x.i}">Undo</button></td></tr>`;
         const state = working ? `<span class="badge b-amber">${want ? 'Checking in…' : 'Taking out…'}</span>`
           : pend ? `<span class="badge b-amber">${want ? 'Will check in' : 'Will take out'}</span>`
-          : want ? '<span class="badge b-green">Checked in</span>' : next.has(r.playerId) ? `<span class="badge b-indigo">Next${gName(gOf(r)) ? ' for ' + T.esc(gName(gOf(r))) : ' in line'}</span>` : '<span class="badge b-gray">Not checked in</span>';
+          : want ? '<span class="badge b-green">Checked in</span>' : tied.has(r.playerId) ? `<span class="badge b-amber">Tied for next${gName(gOf(r)) ? ' for ' + T.esc(gName(gOf(r))) : ''}</span>` : next.has(r.playerId) ? `<span class="badge b-indigo">Next${gName(gOf(r)) ? ' for ' + T.esc(gName(gOf(r))) : ' in line'}</span>` : '<span class="badge b-gray">Not checked in</span>';
         const from = isBackup && r.from ? ` <span class="small">(in ${r.from.letter})</span>` : '';
         const capped = full && !want, off = !f || started || working || capped;
         const tip = started ? lockMsg : capped ? `${x.letter} Finals is full (${inN} of ${cap}). Untick a player to check someone else in.` : '';
@@ -281,14 +281,14 @@ tr.capped td{opacity:.55}
     const active = (x, id) => { const p = x.inFinals[id]; return !!(p && (p.tournamentPlayer || {}).status === 'active'); };
     const wantOf = (x, id) => { const pd = pendOf(x.finals.tid)[id]; return pd ? pd.on : active(x, id); };
     // next backup(s) in line for spots opened by "Not playing"; backups tied for that spot
-    const next = new Set(), ties = [];
+    const next = new Set(), tied = new Set(), ties = [];
     for (const x of divs) {
       if (!x.finals) continue;
       const outs = outOf(x.finals.tid), open = x.picks.filter(r => outs[r.playerId]).length; if (!open) continue;
       const cand = bOrd(D, x.backups.filter(r => !outs[r.playerId] && !wantOf(x, r.playerId)));
       cand.slice(0, open).forEach(r => next.add(r.playerId));
       const pts = r => Number(r.points), last = cand[open - 1];
-      if (last && cand[open] && tiedNow(cand[open], last)) { const tr = cand.filter(r => tiedNow(r, last)); if (!(bSet(D, tr.map(r => r.playerId)))) ties.push(tr); }
+      if (last && cand[open] && tiedNow(cand[open], last)) { const tr = cand.filter(r => tiedNow(r, last)); if (!(bSet(D, tr.map(r => r.playerId)))) { ties.push(tr); tr.forEach(r => { next.delete(r.playerId); tied.add(r.playerId); }); } }
     }
     const ins = [], outsL = [];
     for (const x of divs) if (x.finals) for (const [id, c] of Object.entries(pendOf(x.finals.tid))) (c.on ? ins : outsL).push(nameOf(D, +id));
@@ -300,7 +300,7 @@ tr.capped td{opacity:.55}
         const f = x.finals, started = f.t && f.t.status !== 'planned', id = r.playerId, a = `data-p="${id}" data-div="${x.i}" data-f="${f.tid}"`;
         if (outOf(f.tid)[id]) return `<td style="white-space:nowrap"><span class="badge b-rose">Not playing</span> <button class="link small" data-ck="undo" ${a}>Undo</button></td>`;
         const pend = pendOf(f.tid)[id], want = wantOf(x, id);
-        const st = pend ? `<span class="badge b-amber">${want ? 'Will check in' : 'Will take out'}</span>` : want ? '<span class="badge b-green">In</span>' : next.has(id) ? '<span class="badge b-indigo">Next</span>' : '';
+        const st = pend ? `<span class="badge b-amber">${want ? 'Will check in' : 'Will take out'}</span>` : want ? '<span class="badge b-green">In</span>' : tied.has(id) ? '<span class="badge b-amber">Tied for next</span>' : next.has(id) ? '<span class="badge b-indigo">Next</span>' : '';
         return `<td style="white-space:nowrap"><input type="checkbox" data-ck="tick" ${a} ${want ? 'checked' : ''} ${started || busy ? 'disabled' : ''} title="${x.letter} Finals check-in"> ${st} ${started || busy ? '' : `<button class="link small" data-ck="out" ${a}>Not playing</button>`}</td>`;
       },
       bar: nc => `<tr><td colspan="${nc}"><div class="gap" style="flex-wrap:wrap;align-items:center"><b>Finals check-in</b><span class="small flex1">${n ? `<b>${n} change${n === 1 ? '' : 's'}:</b> ${ins.length ? `check in ${ins.map(T.esc).join(', ')}` : ''}${ins.length && outsL.length ? ' · ' : ''}${outsL.length ? `take out ${outsL.map(T.esc).join(', ')}` : ''}` : 'Tick who checks in, then Confirm - the same list as the finals\' Players tab.'}</span>

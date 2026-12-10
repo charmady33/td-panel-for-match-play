@@ -2,6 +2,9 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.41.5 - 2026-12-09
+- Finals check-in: when backups are tied for the next open spot and the tie isn't broken yet, they all show "Tied for next for Late" (amber) instead of one of them showing "Next for Late" next to the "tied - Break tie" note. On the qualifying Standings column: "Tied for next". Once the tie is broken, the first one shows Next again (item 171).
+
 ## 0.41.4 - 2026-12-09
 - Split qualifying: after a setting change in one group was copied to the others, switching to another group copied it back again ("Keeping the groups the same - Early Group: Scoring"). Right after a switch Match Play's page can still show that group's old settings; before copying anything the extension now checks the group's current settings with Match Play, and only a real change in that group is copied.
 

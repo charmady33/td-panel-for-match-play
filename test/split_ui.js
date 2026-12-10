@@ -55,8 +55,8 @@ const st = id => S[id].map(([playerId, position, points]) => ({ playerId, positi
   const labs = await page.evaluate(() => [...document.getElementById('tdp-embed').shadowRoot.querySelectorAll('tr')].map(t => (t.children[1] || {}).textContent || '').filter(x => /^[SB]\d/.test(x)).slice(0, 2).join(','));
   ok(labs === 'S2 · Early,S4 · Early', '133 group by the seed (Early filter on): ' + labs);
   await page.evaluate(async () => { const r = document.getElementById('tdp-embed').shadowRoot; [...r.querySelectorAll('[data-act=out]')].find(b => b.closest('tr').textContent.includes('E1')).click(); await new Promise(x => setTimeout(x, 400)); });
-  const st134 = await page.evaluate(() => { const r = document.getElementById('tdp-embed').shadowRoot; const rows = [...r.querySelectorAll('tr')].map(t => t.textContent.replace(/\s+/g, ' ')); return { out: rows.some(x => /E1.*Not playing.*Undo/.test(x)), next: rows.filter(x => /Next for Early/.test(x)).map(x => x.match(/E\d/)[0]), tie: !!r.querySelector('[data-act=tie]') }; });
-  ok(st134.out && st134.next.join() === 'E4', '134 Not playing -> next for Early: ' + JSON.stringify(st134));
+  const st134 = await page.evaluate(() => { const r = document.getElementById('tdp-embed').shadowRoot; const rows = [...r.querySelectorAll('tr')].map(t => t.textContent.replace(/\s+/g, ' ')); return { out: rows.some(x => /E1.*Not playing.*Undo/.test(x)), next: rows.filter(x => /Tied for next for Early/.test(x)).map(x => x.match(/E\d/)[0]), tie: !!r.querySelector('[data-act=tie]') }; });
+  ok(st134.out && st134.next.join() === 'E4,E5', '171 Not playing -> E4/E5 tied for next for Early: ' + JSON.stringify(st134));
   ok(st134.tie, '132 E4 / E5 tied on 66 -> Break tie');
   // 0.40.3: a tie already broken in Match Play (different places) is no tie
   const broken = await page.evaluate(async () => { const D = TDP.data.D, keep = D.standings; D.standings = keep.map(r => r.p && r.p.name === 'E5' || (TDP.data.playerMap(D.qual)[r.playerId] || {}).name === 'E5' ? { ...r, groupPosition: 5 } : r); TDP.embed.render(); await new Promise(x => setTimeout(x, 300)); const t = !!document.getElementById('tdp-embed').shadowRoot.querySelector('[data-act=tie]'); D.standings = keep; TDP.embed.render(); await new Promise(x => setTimeout(x, 300)); return t; });
@@ -106,8 +106,8 @@ const st = id => S[id].map(([playerId, position, points]) => ({ playerId, positi
   ok(/1 change: check in E1/.test(bar || ''), '136 bar in the table: ' + bar);
   // Not playing (E3, a qualifier) -> E4 Next; Undo
   const np = await page.evaluate(async () => { const r = document.getElementById('tdp-elig').shadowRoot; [...r.querySelectorAll('[data-ck=out]')].find(b => b.closest('tr').textContent.includes('E3')).click(); await new Promise(x => setTimeout(x, 700));
-    const rows = [...document.getElementById('tdp-elig').shadowRoot.querySelectorAll('tr')].map(t => t.textContent.replace(/\s+/g, ' ')); return { out: rows.some(x => /E3.*Not playing.*Undo/.test(x)), next: rows.filter(x => /Next/.test(x) && !/Finals/.test(x)).map(x => (x.match(/E\d/) || [''])[0]) }; });
-  ok(np.out && np.next.join() === 'E4', '136 Not playing in the table -> E4 next: ' + JSON.stringify(np));
+    const rows = [...document.getElementById('tdp-elig').shadowRoot.querySelectorAll('tr')].map(t => t.textContent.replace(/\s+/g, ' ')); return { out: rows.some(x => /E3.*Not playing.*Undo/.test(x)), next: rows.filter(x => /Tied for next/.test(x) && !/Finals/.test(x)).map(x => (x.match(/E\d/) || [''])[0]) }; });
+  ok(np.out && np.next.join() === 'E4,E5', '171 Not playing in the table -> E4/E5 tied for next: ' + JSON.stringify(np));
   await page.evaluate(async () => { document.getElementById('tdp-elig').shadowRoot.querySelector('[data-ck=undo]').click(); await new Promise(x => setTimeout(x, 700)); });
   await page.evaluate(async () => { document.getElementById('tdp-elig').shadowRoot.querySelector('[data-ck=now]').click(); await new Promise(x => setTimeout(x, 1500)); });
   const job2 = await page.evaluate(() => JSON.stringify((window.__jobs[0] || {}).s && window.__jobs[0].s.map(x => x.tid + ':' + x.op)));
