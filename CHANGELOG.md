@@ -2,6 +2,9 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.41.7 - 2026-12-10
+- Finals check-in (split qualifying): the Early / Late filter now also hides the other group's "Added" players (backups already checked in) - Early showed "Added · Late" rows (item 176).
+
 ## 0.41.6 - 2026-12-09
 - Finals check-in: a player you deactivate or remove yourself in Match Play (on the finals you're looking at) drops out of the check-in list straight away - before, it took a page refresh (the finals was only re-read once a minute) (item 173).
 
