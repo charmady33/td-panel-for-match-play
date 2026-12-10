@@ -94,6 +94,7 @@ var TDP = window.TDP || (window.TDP = {});
     T.quicktest.render();   // (Create new tournament page)
     if (T.cutoffs) { T.cutoffs.createRender(); T.cutoffs.decorate(); }
     T.smart.decorate();   // Start next round window: our "Any category (game time)" choice
+    completeNote();
     if (T.jobs.get()) T.busy.render();
   };
   const big = n => { let c = 0; const w = document.createTreeWalker(n, 1); while (w.nextNode()) if (++c > 30) return true; return false; };   // (stops counting at 31)
@@ -245,6 +246,16 @@ var TDP = window.TDP || (window.TDP = {});
     autoTick().then(autoAssign).then(autoFill).then(() => T.smart.downCheck()).then(() => T.rounds.guard(lock)).then(() => T.maxmp && T.maxmp.tick(T.data.D)).then(() => T.split && T.split.syncCheck(T.data.D)).then(() => T.cutoffs && T.cutoffs.auto(T.data.D))
       .catch(e => T.warn('auto', e))
       .finally(() => { autoRun = false; if (autoAgain) { autoAgain = false; setTimeout(autos, 0); } });
+  }
+  // item 169: Match Play's Complete tournament window warns "N match(es) still in progress" - when those are only the
+  // tiebreaker games of ties the TD accepted (B Finals and lower, item 168), that warning is hidden (nothing is missing)
+  function completeNote() {
+    const d = T.dialog(); if (!d || !/Complete tournament/.test(T.txt(d)) || !T.data.D.t || !T.finals) return;
+    const w = [...d.querySelectorAll('div')].find(e => !e.children.length && /^Tournament has \d+ match/.test(T.txt(e))); if (!w) return;
+    const box = w.closest('.border-l-4') || w.parentElement; if (!box || box.style.display === 'none') return;
+    const D = T.data.D, skip = T.finals.acceptedTb(D); if (!skip.size) return;
+    const open = (D.games || []).filter(g => !g.bye && !T.timing.isDone(g)), n = +(T.txt(w).match(/\d+/) || [0])[0];
+    if (open.length && open.every(g => skip.has(g.gameId)) && n === open.length) box.style.display = 'none';
   }
   // item 164: while auto close is on and a round is in progress, look every 10 s (not only when Match Play's data changes)
   setInterval(() => {
