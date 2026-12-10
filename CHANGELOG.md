@@ -2,6 +2,14 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.42.1 - 2026-12-10
+Found running a split test event end to end (create, both groups on auto + random results, complete, check-in, remove):
+- Finals check-in: after a player was removed (item 172), Match Play's own Players list kept showing them as Active until the page was loaded again - the page now reloads by itself after a removal (item 178).
+- Auto close: the status line said "4 games not approved yet" while the countdown said all games were approved - it now says "all games approved - closing the round". With split qualifying the countdown names the group ("Late Group: All games approved in Round 2…"), since it stays up when you switch to the other group (item 179).
+- "Updates done ✓" is a short message bottom left instead of a bar at the top of the page - the bar pushed the page down, so the next click landed on the wrong thing (item 180).
+- Matches tab: the "Auto close history" fold sits under the Test row - turning auto close on no longer moves the Every round box from under your mouse (item 181).
+- Removed test/t5.js (an old test from 0.12 that no longer matched the code).
+
 ## 0.42.0 - 2026-12-10
 - Split qualifying: each group is linked only to the finals in Match Play's Linked arenas, no longer to the other groups - linked groups can't use a machine in use in the other group, so with Early and Late playing at once Match Play said "no arena available". For events already set up, the Split qualifying window (on a group) offers "Remove the group-to-group links" (the finals link stays) (item 170).
 - Finals check-in: a finals that hasn't started - unticking a checked-in player (or Not playing on an Inactive one) removes them from the finals with Match Play's Remove player, instead of leaving them Inactive. A player moving up from B to A is removed from B the same way. Once the finals has started, check-in is locked as before (item 172).

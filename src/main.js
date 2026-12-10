@@ -209,7 +209,10 @@ var TDP = window.TDP || (window.TDP = {});
       const isOpen = async () => { const rs = await T.data.roundsNow(tid), x = rs[rs.length - 1]; return !!x && x.roundId === r.roundId && String(x.status) !== 'completed'; };
       if (!(await isOpen())) { T.data.refresh(true); return state('the round changed - checking again'); }
       await hist(tid, `${r.name}: all games approved - countdown`);
-      const go = await T.panel.showCountdown(`All games approved in ${r.name}. Closing the round${last ? '' : ' and starting the next one'} in`, 10, last ? 'Close now' : 'Start now');
+      // item 179: the status line agrees with the countdown; the countdown names the group (it stays up if you switch to another group)
+      state('all games approved - closing the round');
+      const who = D.split && T.split ? `${T.split.nameOf(D.split, tid, D.t)}: ` : '';
+      const go = await T.panel.showCountdown(`${who}All games approved in ${r.name}. Closing the round${last ? '' : ' and starting the next one'} in`, 10, last ? 'Close now' : 'Start now');
       if (!go || !(T.tstate[tid] || {}).auto) { await hist(tid, `${r.name}: countdown cancelled`); return state('cancelled - will check again'); }
       if (T.jobs.active() || !(await isOpen())) { T.data.refresh(true); return state('the round changed - checking again'); }
       const steps = [{ tid, page: 'matches', op: 'closeRound', args: { tid, roundId: r.roundId, name: r.name }, label: `Closing ${r.name}` }];

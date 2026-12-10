@@ -500,6 +500,7 @@ TDP.jobs = (() => {
         }
         // show what changed: Matchplay fetches the tournament again in place (no page reload)
         const changedHere = job.steps.some(st => st.tid === T.routeTid());
+        if (changedHere && !job.reloaded && job.steps.some(st => st.op === 'removePlayers' && st.tid === T.routeTid())) { job.reloaded = true; await save(); location.reload(); return; }   // item 178
         if (changedHere && !job.reloaded) { job.reloaded = true; await save(); await T.sync.soft(); }
         await T.waitFor(() => { const m = document.querySelector('main'); return m && T.txt(m).length > 80; }, 8000);
         await T.sleep(250);
@@ -521,6 +522,8 @@ TDP.jobs = (() => {
     const changedHere = job.steps.some(st => st.tid === T.routeTid());   // Matchplay keeps one copy of the tournament for all its tabs
     job.done = true; job.doneAt = Date.now(); job.log.push('Done.');
     await save(); T.data.refresh(true);
+    // a player removed: Match Play's own list keeps showing them until the page loads again (seen live) - item 178
+    if (job.steps.some(st => st.op === 'removePlayers' && st.tid === T.routeTid())) { location.reload(); return; }
     if (changedHere) await T.sync.soft();
     runAfter();
   }

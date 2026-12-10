@@ -5,6 +5,7 @@
 var TDP = window.TDP || (window.TDP = {});
 
 TDP.busy = (() => {
+  let lastDone = null;   // (item 180: the done toast once per task)
   const T = TDP;
   const DONE_MS = 4000;
   let snap = null, host = null;
@@ -179,7 +180,7 @@ TDP.busy = (() => {
     const here = j && ((T.routeTid() && j.steps.some(s => s.tid === T.routeTid())) || (j.returnTo === location.pathname && T.jobs.mine()));
     let banner = '';
     if (here && j.error) banner = `<div class="callout err gap" style="margin:8px 0;align-items:center"><span class="flex1"><b>Update stopped:</b> ${T.esc(j.title)} - ${T.esc(j.error)}<details style="margin-top:4px"><summary style="cursor:pointer">Details</summary><div style="font:11px/1.4 ui-monospace,monospace;white-space:pre-wrap;max-height:200px;overflow:auto">${T.esc((j.log || []).slice(-25).join('\n'))}</div></details></span><button class="btn sm" data-act="retry">Retry</button>${T.worker && T.worker.isOpen() ? '<button class="btn sm sec" data-act="show">Show me</button>' : ''}<button class="btn sm sec" data-act="stop">Stop</button></div>`;
-    else if (here && fresh) banner = `<div class="callout ok" style="margin:8px 0"><b>Updates done ✓</b> ${T.esc(j.title)}</div>`;
+    else if (here && fresh && lastDone !== j.doneAt) { lastDone = j.doneAt; T.panel.say(`Updates done ✓ ${j.title}`); }   // item 180: a toast, not a bar that pushes the page down under your mouse
     else if (false && here && running && !T.jobs.mine()) banner = `<div class="callout gap" style="margin:8px 0;align-items:center"><span class="flex1"><b>Updating Matchplay in another tab:</b> ${T.esc(j.title)} - ${T.esc(stepText(j))} · ${Math.round(T.jobs.fraction(j) * 100)}%. Changes will show when it's done.</span><button class="btn sm sec" data-act="stop">Stop</button></div>`;
     const top = main ? (document.getElementById('tdp-tb-reminder') || [...main.children].find(e => !/^tdp-/.test(e.id || ''))) : null;
     T.inpage.block('tdp-busy-banner', banner ? top : null, 'before', banner, onClick);

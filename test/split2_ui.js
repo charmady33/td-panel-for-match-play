@@ -44,7 +44,7 @@ const T503 = { ...base, tournamentId: 503, name: 'Space - Finals', type: 'group_
   const st = await page.evaluate(() => JSON.stringify((TDP.tstate[501] || {}).split));
   ok(/"groups":\[501,502\]/.test(st) && /"finals":503/.test(st), '140 Save -> linked: ' + st);
   const lj = await page.evaluate(() => JSON.stringify(window.__jobs)).then(x => x.replace(/\\/g, ''));
-  ok(/501:linkArenas:\{"names":\["Space - Late Group","Space - Finals"\]\}/.test(lj), '139 Linked arenas in Match Play: ' + lj.slice(0, 200));
+  ok(/501:linkArenas:\{"names":\["Space - Finals"\]\}/.test(lj) && !/Late Group/.test(lj), "170 Linked arenas: each group to the finals only: " + lj.slice(0, 200));
   await page.waitForTimeout(1500);
   const r2 = await row();
   ok(/\| Split qualifyingSplit$/.test(r2 || ''), '140 row once linked: ' + r2);

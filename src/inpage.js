@@ -259,7 +259,7 @@ TDP.inpage = (() => {
       <span class="small" title="When every game is approved (no pending or partial scores, no open tiebreakers), closes the round and starts the next after a 10-second countdown you can cancel. Never past the last round; never completes the tournament." style="cursor:help">ⓘ</span>
       <span class="small flex1">${st.auto ? T.esc(autoState || 'watching') : 'Off'}</span>
       ${T.rounds ? T.rounds.selectHtml(D) : ''}
-      </div>${autoHist(D, st)}${smartRow(D)}${bankRow}${testRow}</div>` : '';
+      </div>${smartRow(D)}${bankRow}${testRow}${autoHist(D, st)}</div>` : '';   // (item 181: the history fold last - turning auto on doesn't move the rows under your mouse)
     block('tdp-auto', html ? ((max && T.maxmp.statsRow()) || bar) : null, 'after', html, async e => {   // (max match play: its own full-width row under the Active / Remaining / Avg. cards - item 114)
       const el = e.target;
       if (T.maxmp && T.maxmp.isMax(T.data.D)) return T.maxmp.onBox(e);
