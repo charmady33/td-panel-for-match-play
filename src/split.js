@@ -55,7 +55,7 @@ TDP.split = (() => {
     const base = gs[0].t || {}, noCut = gs.some(g => !cutOf(g));   // (item 122: a group without its cutoff line yet - no roster)
     const qual = { ...base, tournamentId: gs[0].tid, name: gs.map(g => g.name).join(' + '), status: gs.every(g => done(g.t)) ? 'completed' : 'started', players, splitNoCut: noCut ? gs.filter(g => !cutOf(g)).map(g => g.name) : null,
       playoffsCutoffs: noCut ? [] : [{ index: 0, value: c.quals.length, cumulative: c.quals.length, text: ((base.playoffsCutoffs || [])[0] || {}).text || 'FINALS CUTOFF', color: ((base.playoffsCutoffs || [])[0] || {}).color || 'green' }] };
-    const standings = all.map((r, i) => ({ ...r, position: i + 1, manualTiebreakerGroup: null, splitGroup: r.group }));
+    const standings = all.map((r, i) => ({ ...r, position: i + 1, groupPosition: r.position, manualTiebreakerGroup: null, splitGroup: r.group }));   // (groupPosition: the place in its own group - ties, 0.40.3)
     return { qual, standings, gs, combined: c };
   }
   // seeds for the finals: names in the combined order, only those who are (or are being put) in the finals

@@ -2,6 +2,9 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.40.3 - 2026-12-09
+- Finals check-in: "… are tied on N points for the next spot" kept showing after the tie was broken in Match Play (Resolve ties). Backups only count as tied while Match Play still gives them the same place (split qualifying: the same place in their group).
+
 ## 0.40.2 - 2026-12-09
 - Qualifying Standings check-in: Not playing (and the check-in box) for a B Finals player who is also on A Finals' backup list went to A Finals instead of B - the B Finals check-in didn't show it. A player's check-in now belongs to the finals they're picked for.
 

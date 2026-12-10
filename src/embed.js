@@ -133,7 +133,7 @@ tr.capped td{opacity:.55}
         cand.slice(0, open).forEach(r => next.add(r.playerId));
         // a tie at the last spot that opened: those players play it off (only within the group)
         const pts = r => Number(r.points), last = cand[open - 1];
-        if (last && cand[open] && pts(cand[open]) === pts(last)) { const rows = cand.filter(r => pts(r) === pts(last)); if (!(bSet(D, rows.map(r => r.playerId)))) ties.push({ g, rows }); }
+        if (last && cand[open] && tiedNow(cand[open], last)) { const rows = cand.filter(r => tiedNow(r, last)); if (!(bSet(D, rows.map(r => r.playerId)))) ties.push({ g, rows }); }
       }
       const row = (r, label, isBackup) => {
         const pend = pending.get(r.playerId), working = inJob.get(r.playerId), want = wantOf(r.playerId);
@@ -256,6 +256,9 @@ tr.capped td{opacity:.55}
   }
   // 0.34.2: backup ties the TD broke (order kept in the extension)
   const bOrd = (D, rows) => T.ties && T.ties.backupOrder ? T.ties.backupOrder(D, rows) : rows;
+  // 0.40.3: still tied = same points AND Match Play still shows the same place (a tie already broken in Match Play's Resolve
+  // ties gives them different places - not a tie any more)
+  const tiedNow = (a, b) => { const pa = a.groupPosition != null ? a.groupPosition : a.position, pb = b.groupPosition != null ? b.groupPosition : b.position; return Number(a.points) === Number(b.points) && (pa == null || pb == null || pa === pb); };
   const bSet = (D, ids) => !!(T.ties && T.ties.backupSettled && T.ties.backupSettled(D, ids));
   const nameOf = (D, id) => ((T.data.playerMap(D.qual)[id]) || {}).name || id;
 
@@ -285,7 +288,7 @@ tr.capped td{opacity:.55}
       const cand = bOrd(D, x.backups.filter(r => !outs[r.playerId] && !wantOf(x, r.playerId)));
       cand.slice(0, open).forEach(r => next.add(r.playerId));
       const pts = r => Number(r.points), last = cand[open - 1];
-      if (last && cand[open] && pts(cand[open]) === pts(last)) { const tr = cand.filter(r => pts(r) === pts(last)); if (!(bSet(D, tr.map(r => r.playerId)))) ties.push(tr); }
+      if (last && cand[open] && tiedNow(cand[open], last)) { const tr = cand.filter(r => tiedNow(r, last)); if (!(bSet(D, tr.map(r => r.playerId)))) ties.push(tr); }
     }
     const ins = [], outsL = [];
     for (const x of divs) if (x.finals) for (const [id, c] of Object.entries(pendOf(x.finals.tid))) (c.on ? ins : outsL).push(nameOf(D, +id));

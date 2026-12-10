@@ -58,6 +58,9 @@ const st = id => S[id].map(([playerId, position, points]) => ({ playerId, positi
   const st134 = await page.evaluate(() => { const r = document.getElementById('tdp-embed').shadowRoot; const rows = [...r.querySelectorAll('tr')].map(t => t.textContent.replace(/\s+/g, ' ')); return { out: rows.some(x => /E1.*Not playing.*Undo/.test(x)), next: rows.filter(x => /Next for Early/.test(x)).map(x => x.match(/E\d/)[0]), tie: !!r.querySelector('[data-act=tie]') }; });
   ok(st134.out && st134.next.join() === 'E4', '134 Not playing -> next for Early: ' + JSON.stringify(st134));
   ok(st134.tie, '132 E4 / E5 tied on 66 -> Break tie');
+  // 0.40.3: a tie already broken in Match Play (different places) is no tie
+  const broken = await page.evaluate(async () => { const D = TDP.data.D, keep = D.standings; D.standings = keep.map(r => r.p && r.p.name === 'E5' || (TDP.data.playerMap(D.qual)[r.playerId] || {}).name === 'E5' ? { ...r, groupPosition: 5 } : r); TDP.embed.render(); await new Promise(x => setTimeout(x, 300)); const t = !!document.getElementById('tdp-embed').shadowRoot.querySelector('[data-act=tie]'); D.standings = keep; TDP.embed.render(); await new Promise(x => setTimeout(x, 300)); return t; });
+  ok(!broken, '0.40.3 tie already broken in Match Play: no Break tie');
   const stay = await page.evaluate(async () => { const p0 = location.pathname; document.getElementById('tdp-embed').shadowRoot.querySelector('[data-act=tie]').click(); await new Promise(x => setTimeout(x, 400)); const open = [...document.querySelectorAll('*')].some(e => e.shadowRoot && e.shadowRoot.querySelector('[data-act=mHand]')); TDP.ties.close(); return { same: location.pathname === p0, open }; });
   ok(stay.same && stay.open, '0.35.1 Break tie opens here on the finals (no trip to the group): ' + JSON.stringify(stay));
   // 0.34.2: breaking a backup tie is kept in the extension (Match Play doesn't list it) - no task, E5 now next
