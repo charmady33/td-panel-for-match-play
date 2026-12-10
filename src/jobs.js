@@ -35,7 +35,8 @@ TDP.jobs = (() => {
 
   // keep other tabs' view of the job current; a task left from 0.6.0's background tab shows as stopped
   async function init() {
-    const j = await T.store.get('job', null);
+    let j = await T.store.get('job', null);
+    if (j && (!Array.isArray(j.steps) || !j.steps.length)) { await T.store.del('job'); j = null; }   // 0.40.1: a task with nothing to do (left by 0.36-0.40) - cleared
     if (j && j.worker && !j.done && !j.error) { j.error = 'Interrupted (it was running in the old background tab). Retry to run it here.'; j.worker = false; await T.store.set('job', j); }
     job = j;   // known straight away (so a mid-task reload stays covered)
     const onNew = nv => {
@@ -68,6 +69,7 @@ TDP.jobs = (() => {
   const afterHandlers = {};
   let starting = false;
   async function start(title, steps, opts = {}) {
+    if (!Array.isArray(steps) || !steps.length) return null;   // 0.40.1: nothing to do - no task (it used to stick at "Updating Matchplay… NaN%")
     if (starting || (job && !job.done && !job.error)) throw new Error('Another task is still running.');
     // item 130: one task at a time across every Match Play tab - another tab's task still beating counts too
     starting = true;
@@ -84,7 +86,9 @@ TDP.jobs = (() => {
   }
   async function cancel() { job = null; await T.store.del('job'); emit(); if (T.worker && !T.isFrame) T.worker.close(); }
   async function resume() {
-    job = await T.store.get('job', null); emit();
+    job = await T.store.get('job', null);
+    if (job && (!Array.isArray(job.steps) || !job.steps.length)) { job = null; await T.store.del('job'); }
+    emit();
     if (active() && runsHere()) run();
     else watchFrame();
   }

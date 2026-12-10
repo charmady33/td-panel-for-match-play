@@ -55,6 +55,7 @@ TDP.cutoffs = (() => {
   }
   async function startApply(D, title) {
     const steps = applySteps(D);
+    if (!steps.length) return;   // 0.40.1: no IFPA rank cut and no old eligibility labels - nothing to label (since TD / Scorekeeper labels went in 0.36.0)
     await T.saveT(D.qual.tournamentId, { knownPlayers: (D.qual.players || []).map(p => p.playerId) });
     try { await T.jobs.start(title || 'Eligibility labels', steps); } catch (e) { T.panel.say(e.message || String(e), 'err'); }
   }

@@ -2,6 +2,9 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.40.1 - 2026-12-09
+- Changing cutoff lines in Match Play's own Manage cutoffs window (no IFPA rank cut set): "Cannot read properties of undefined (reading 'page')" and a stuck "Updating Matchplay… NaN%" card. With no eligibility labels to set there was an empty task; now nothing is started, and a stuck empty task is cleared when the page loads.
+
 ## 0.40.0 - 2026-11-24
 Brings back 0.28.1 (items 105-109 there), which the 0.29.0-0.39.1 releases were not built on.
 - Any category (game time): new rule order - no machine clash, no game twice in a round, no repeat of an earlier game unless nothing else fits, groups finish together, eras mixed, and equal plays per game last (only a tiebreaker). A 3rd play of the same game is blocked hardest; a back-to-back repeat stays the last resort; a group never waits more than about 5 minutes for a machine just to dodge a repeat; the group with the fewest fresh games picks first. Replaying test #282622: 26 repeats → about 21, no 3rd plays (item 159).
