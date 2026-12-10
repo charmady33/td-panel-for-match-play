@@ -253,13 +253,18 @@ TDP.inpage = (() => {
         <span class="small flex1">${!r ? 'No round in progress.' : !open.length ? 'Every game in this round has a result.' : `${open.length} open game${open.length === 1 ? '' : 's'}${ready.length < open.length ? ` - ${open.length - ready.length} still need an arena (assign banks first)` : ''}.`} Test tournaments only.</span>
       </div>`;
     }
+    // item 182: every round played - complete it right here (no trip to the Overview)
+    let doneRow = '';
+    { const rl = T.data.latestRound(), total = D.t.roundCount || D.t.duration || 0;
+      if (D.t.status === 'started' && total && D.rounds.length >= total && rl && String(rl.status) === 'completed')
+        doneRow = `<div class="cb gap tint-green" style="border-top:1px solid var(--line);align-items:center"><span class="flex1"><b>All ${total} rounds are done.</b> Complete the tournament when you're ready.</span><button class="btn sm" data-act="complete" ${T.jobs.active() ? 'disabled title="Waiting for the update that\'s running"' : ''}>Complete tournament</button></div>`; }
     const max = T.maxmp && T.maxmp.isMax(D);   // items 105-108: no rounds - its own box instead
     const html = max ? (D.t.status === 'started' ? T.maxmp.box(D) : '') : D.t && D.t.status === 'started' ? `<div class="card" style="margin:12px 0"><div class="cb gap">
       <label class="gap"><input type="checkbox" data-act="auto" ${st.auto ? 'checked' : ''}> <span class="lab">Auto close round &amp; start next round</span></label>
       <span class="small" title="When every game is approved (no pending or partial scores, no open tiebreakers), closes the round and starts the next after a 10-second countdown you can cancel. Never past the last round; never completes the tournament." style="cursor:help">ⓘ</span>
       <span class="small flex1">${st.auto ? T.esc(autoState || 'watching') : 'Off'}</span>
       ${T.rounds ? T.rounds.selectHtml(D) : ''}
-      </div>${smartRow(D)}${bankRow}${testRow}${autoHist(D, st)}</div>` : '';   // (item 181: the history fold last - turning auto on doesn't move the rows under your mouse)
+      </div>${doneRow}${smartRow(D)}${bankRow}${testRow}${autoHist(D, st)}</div>` : '';   // (item 181: the history fold last - turning auto on doesn't move the rows under your mouse)
     block('tdp-auto', html ? ((max && T.maxmp.statsRow()) || bar) : null, 'after', html, async e => {   // (max match play: its own full-width row under the Active / Remaining / Avg. cards - item 114)
       const el = e.target;
       if (T.maxmp && T.maxmp.isMax(T.data.D)) return T.maxmp.onBox(e);
@@ -267,6 +272,13 @@ TDP.inpage = (() => {
       if (e.type === 'click' && el.closest && el.closest('[data-act=histClear]')) { await T.saveT(T.data.D.tid, { autoLog: [] }); return render(); }
       if (e.type === 'click' && el.closest && el.closest('[data-act=assign]')) return T.bankbar.assignPreview(T.data.D);
       if (e.type === 'click' && el.closest && el.closest('[data-act=fill]')) return T.bankbar.fillConfirm(T.data.D);
+      if (e.type === 'click' && el.closest && el.closest('[data-act=complete]')) {   // item 182
+        const D2 = T.data.D;
+        if (!confirm(`Complete ${D2.t.name}?\n\nScores can't be entered after this (you can Re-open it on the Overview).`)) return;
+        try { await T.jobs.start(`Complete ${D2.t.name}`, [{ tid: D2.tid, page: 'overview', op: 'completeTournament', args: { name: D2.t.name }, label: 'Completing the tournament' }, { tid: D2.tid, page: 'matches', op: 'noop', label: 'Back to the Matches tab' }]); }
+        catch (err) { T.panel.say(err.message || String(err), 'err'); }
+        return;
+      }
       if (e.type === 'click' && el.closest && el.closest('[data-act=smartNow]')) {
         const D2 = T.data.D, r = T.data.latestRound(); if (!r) return;
         const gs = D2.games.filter(g => g.roundId === r.roundId && !g.bye && g.set !== 9999 && !T.timing.hasScore(g)), had = gs.filter(g => g.arenaId != null).length;

@@ -444,6 +444,17 @@ TDP.mp = (() => {
     T.click(await needBtn(/^Update$/, d)); await dialogClosed();
     return true;
   }
+  // item 182: Overview -> Complete tournament -> (Close open rounds stays ticked) Complete tournament
+  async function completeTournament() {
+    const main = document.querySelector('main');
+    if (!T.findBtn(main, /^Complete tournament$/) && T.findBtn(main, /^Re-open tournament$/)) return false;   // completed already
+    T.click(await needBtn(/^Complete tournament$/, main));
+    const d = await needDialog();
+    T.click(await needBtn(/^Complete tournament$/, d));
+    await dialogClosed(10000);
+    await T.waitFor(() => T.findBtn(document.querySelector('main'), /^Re-open tournament$/), 8000);
+    return true;
+  }
   // item 172: Players tab -> the player's side panel -> Remove player (a finals that hasn't started: unticked = gone, not Inactive)
   async function removePlayer(id) {
     const base = location.pathname.replace(/\/players.*$/, '/players');
@@ -728,5 +739,5 @@ TDP.mp = (() => {
     await T.waitFor(() => { const r = row(); return r && ![...r.querySelectorAll('button, a')].some(x => T.txt(x) === want); }, 5000, 50); await T.sleep(150);
     return true;
   }
-  return { addExisting, readSetting, setSetting, linkArenas, unlinkArenas, removePlayer, createTournament, renameTournament, createMatches, setArenaActive, rankLabels, setCutoffs, createPlayoff, deleteTournament, setPlayerOrder, roundArenas, addTestPlayers, addTestArenas, setArenaById, setGameArena, gameCard, goTab, setLabels, bulk, addFromQualifying, setSeeds, closeRound, startNextRound, publishRound, createBank, setBankArenas, assignBank, enterResults, addArenas, resolveTie };
+  return { addExisting, readSetting, setSetting, linkArenas, unlinkArenas, removePlayer, completeTournament, createTournament, renameTournament, createMatches, setArenaActive, rankLabels, setCutoffs, createPlayoff, deleteTournament, setPlayerOrder, roundArenas, addTestPlayers, addTestArenas, setArenaById, setGameArena, gameCard, goTab, setLabels, bulk, addFromQualifying, setSeeds, closeRound, startNextRound, publishRound, createBank, setBankArenas, assignBank, enterResults, addArenas, resolveTie };
 })();

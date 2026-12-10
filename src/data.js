@@ -86,6 +86,24 @@ TDP.data = (() => {
     D.games = live([...keep.values()]);
     if (p.standings && D.qual && D.qual.tournamentId === D.tid) D.standings = p.standings;
   }
+  // item 184: right after switching to another tournament, Match Play itself is asked for its rounds and status -
+  // this tab's copy can be behind (auto close ran that group in the hidden helper window); the newer one wins
+  const RANK = { planned: 0, started: 1, completed: 2 };
+  let ahead = null, seenTid = null;
+  const sortR = rs => rs.sort((a, b) => ((a.index != null ? a.index : a.roundId) - (b.index != null ? b.index : b.roundId)));
+  function applyAhead() {
+    if (!ahead || ahead.tid !== D.tid || Date.now() - ahead.at > 180e3) return false;
+    let ch = false;
+    const lastS = rs => String((rs[rs.length - 1] || {}).status || '');
+    if (ahead.rounds && (ahead.rounds.length > D.rounds.length || (ahead.rounds.length === D.rounds.length && lastS(ahead.rounds) === 'completed' && lastS(D.rounds) !== 'completed'))) { D.rounds = ahead.rounds; ch = true; }
+    if (ahead.status && D.t && (RANK[ahead.status] || 0) > (RANK[D.t.status] || 0)) { D.t = { ...D.t, status: ahead.status }; ch = true; }
+    return ch;
+  }
+  function checkAhead() {
+    const tid = D.tid; if (!tid || tid === seenTid || !T.settings.token) return; seenTid = tid;
+    Promise.all([api.get(`/tournaments/${tid}/rounds`, 0).then(x => sortR(arr(unwrap(x)))).catch(() => null), api.get(`/tournaments/${tid}`, 0).then(x => (unwrap(x) || {}).status).catch(() => null)])
+      .then(([rounds, status]) => { if (D.tid !== tid) return; ahead = { tid, rounds, status, at: Date.now() }; if (applyAhead()) emit(); });
+  }
   async function loadGames(force, p) {
     // Matchplay lists rounds newest first: keep them oldest first everywhere (Round 1, 2, 3…)
     if (!(p && p.roundsKnown)) D.rounds = arr(unwrap(await api.get(`/tournaments/${D.tid}/rounds`, 15000))).sort((a, b) => ((a.index != null ? a.index : a.roundId) - (b.index != null ? b.index : b.roundId)));
@@ -104,6 +122,7 @@ TDP.data = (() => {
     }
     const lp = p && T.page.get(D.tid);   // the page may have changed while the API answered: its latest wins
     if (lp) { for (const g of lp.games) keep.set(g.gameId, g); if (lp.roundsKnown) D.rounds = lp.rounds; }
+    applyAhead();
     D.games = live([...keep.values()]);
     // when scores were really entered (Matchplay's Logs): only where game times are shown or used
     if (T.logs && (/^(arenas|banks)$/.test(T.routePage()) || T.isFrame)) await T.logs.load(D.tid, isCompleted(D.t));
@@ -157,6 +176,7 @@ TDP.data = (() => {
         D.t = await withLinks(p);
         selfSync();
         fromPage(p);
+        applyAhead(); checkAhead();
         D.isTD = isTDnow();
         if (D.isTD) { D.cached = false; noteChange(); emit(); }
       }
@@ -208,6 +228,7 @@ TDP.data = (() => {
     D.t = p.linksKnown ? p.t : { ...p.t, linkedTournaments: D.t.linkedTournaments || [] };
     selfSync();
     fromPage(p);
+    applyAhead();
     D.isTD = isTDnow();
     if (D.isTD) { noteChange(); emit(); }
     return true;

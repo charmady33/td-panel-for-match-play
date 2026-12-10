@@ -2,6 +2,11 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.43.0 - 2026-12-10
+- Matches tab: when every round has been played, a green row says "All N rounds are done" with a **Complete tournament** button (asks first, then completes it with Match Play's own Complete tournament - Close open rounds stays ticked). No trip to the Overview (item 182).
+- Finals check-in: **Check in all N** ticks every qualifier not marked Not playing, plus the backups marked Next for their spots. Untick the no-shows and Confirm (item 183).
+- Switching to another group or the finals: the extension asks Match Play right away for that tournament's rounds and status, so the header no longer shows an old round (e.g. "Round 2 · Watching for new rounds" on a group whose Round 3 was already done in the hidden helper window) (item 184).
+
 ## 0.42.1 - 2026-12-10
 Found running a split test event end to end (create, both groups on auto + random results, complete, check-in, remove):
 - Finals check-in: after a player was removed (item 172), Match Play's own Players list kept showing them as Active until the page was loaded again - the page now reloads by itself after a removal (item 178).

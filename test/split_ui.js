@@ -63,6 +63,10 @@ const st = id => S[id].map(([playerId, position, points]) => ({ playerId, positi
     const rows = [...r.querySelectorAll('tr')].map(t => t.textContent.replace(/\s+/g, ' ')); const res = { next: rows.filter(x => /(Next|Tied for next) for Early/.test(x)).map(x => x.match(/E\d/)[0]), tie: !!r.querySelector('[data-act=tie]') };
     const cl = r.querySelector('[data-act=clear]'); if (cl) cl.click(); await new Promise(x => setTimeout(x, 500)); res.back = !!r.querySelector('[data-act=tie]'); return res; });
   ok(!st177.next.length && !st177.tie && st177.back, '177 the open spot filled -> no more Next for Early / tie: ' + JSON.stringify(st177));
+  // 183: Check in all ticks the qualifiers not marked Not playing (E1 is out)
+  const st183 = await page.evaluate(async () => { const r = document.getElementById('tdp-embed').shadowRoot; const b = r.querySelector('[data-act=all]'); const label = b ? b.textContent : ''; if (b) b.click(); await new Promise(x => setTimeout(x, 400));
+    const bar = (r.querySelector('.cbar') || {}).textContent || ''; const cl = r.querySelector('[data-act=clear]'); if (cl) cl.click(); await new Promise(x => setTimeout(x, 300)); return { label, bar: bar.replace(/\s+/g, ' ') }; });
+  ok(/Check in all \d+/.test(st183.label) && /check in/.test(st183.bar) && !/E1\b/.test(st183.bar.replace(/E1\d/g, '')), '183 Check in all: ' + JSON.stringify(st183));
   // 0.40.3: a tie already broken in Match Play (different places) is no tie
   const broken = await page.evaluate(async () => { const D = TDP.data.D, keep = D.standings; D.standings = keep.map(r => r.p && r.p.name === 'E5' || (TDP.data.playerMap(D.qual)[r.playerId] || {}).name === 'E5' ? { ...r, groupPosition: 5 } : r); TDP.embed.render(); await new Promise(x => setTimeout(x, 300)); const t = !!document.getElementById('tdp-embed').shadowRoot.querySelector('[data-act=tie]'); D.standings = keep; TDP.embed.render(); await new Promise(x => setTimeout(x, 300)); return t; });
   ok(!broken, '0.40.3 tie already broken in Match Play: no Break tie');

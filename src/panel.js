@@ -70,7 +70,7 @@ tr:last-child td{border-bottom:0}
 .dark .callout{background:#172554;color:#bfdbfe}.dark .callout.warn{background:#451a03;color:#fde68a}.dark .callout.err{background:#4c0519;color:#fecdd3}.dark .callout.ok{background:#022c22;color:#a7f3d0}
 .dark .b-green{background:#064e3b;color:#a7f3d0}.dark .b-indigo{background:#312e81;color:#c7d2fe}.dark .b-blue{background:#1e3a8a;color:#bfdbfe}
 .dark .b-gray{background:#374151;color:#e5e7eb}.dark .b-amber{background:#78350f;color:#fde68a}.dark .b-rose{background:#881337;color:#fecdd3}.dark .b-pink{background:#831843;color:#fbcfe8}
-.tint-amber{background:#fffbeb;color:#92400e}.dark .tint-amber{background:#3b2a06;color:#fde68a}
+.tint-amber{background:#fffbeb;color:#92400e}.dark .tint-amber{background:#3b2a06;color:#fde68a}.tint-green{background:#ecfdf5;color:#065f46}.dark .tint-green{background:#052e1f;color:#a7f3d0}
 .tint-blue{background:#eff6ff;color:#1e3a8a}.dark .tint-blue{background:#172554;color:#bfdbfe}
 .dark input[type=text],.dark input[type=number],.dark input[type=password],.dark select{border-color:#4b5563;background:#111827}
 .bar{height:6px;background:var(--line);border-radius:9999px;overflow:hidden}.bar>i{display:block;height:100%;background:#34d399}

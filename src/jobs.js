@@ -109,6 +109,7 @@ TDP.jobs = (() => {
     async deactivate(a) { await T.mp.bulk(a.ids, 'Deactivate'); },
     async activate(a) { await T.mp.bulk(a.ids, 'Activate'); },
     async removePlayers(a) { for (const id of a.ids) { await T.mp.removePlayer(id); await note(`Removed ${(a.names || {})[id] || 'player ' + id}`); } return `${a.ids.length} removed`; },   // item 172
+    async completeTournament(a) { return (await T.mp.completeTournament()) ? `${a.name || 'tournament'} completed` : 'already completed'; },   // item 182
     async unlinkArenas(a) { const n = await T.mp.unlinkArenas(a.names); return n ? `${n} unlinked` : 'nothing to unlink'; },   // item 170
     async seeds(a) { await T.mp.setSeeds(a.names); },
     // item 72: Matchplay's own Set rank labels for each IFPA rank range (only = players without labels: new ones)

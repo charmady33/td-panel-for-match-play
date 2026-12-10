@@ -190,7 +190,7 @@ var TDP = window.TDP || (window.TDP = {});
     const r = T.data.latestRound();
     const total = D.t.roundCount || D.t.duration || 0, last = !!total && D.rounds.length >= total;
     // the set number of rounds is done: nothing more to do (the TD completes the tournament on the Overview)
-    if (r && String(r.status) === 'completed' && last) return state(`${r.name || 'Round ' + total} of ${total} done. Complete the tournament on the Overview when you're ready`);
+    if (r && String(r.status) === 'completed' && last) return state(`${r.name || 'Round ' + total} of ${total} done`);
     if (!r || String(r.status) === 'completed') return state('no round in progress');
     if (!(await lock(tid))) return state('running in another tab');
     autoBusy = true;

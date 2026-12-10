@@ -47,6 +47,11 @@ let roundsNow = stale;
   // 102: only round 2 + a deleted round's games in memory -> ensureHistory brings round 1 back and drops the deleted one
   const h = await page.evaluate(async () => { const D = TDP.data.D; D.games = D.games.filter(g => g.roundId === 2).concat([{ gameId: 1, roundId: 99, arenaId: 126380, set: 0, index: 0, playerIds: [600000] }]); await TDP.data.ensureHistory(280051); return [...new Set(D.games.map(g => g.roundId))].sort().join(','); });
   console.log('102 rounds with games after ensureHistory:', h, h === '1,2' ? 'OK' : 'WRONG');
+  // 182: every round done -> Complete tournament right in the auto row (with a confirm, then a job)
+  const c182 = await page.evaluate(async () => { const T = TDP, D = T.data.D; D.t = { ...D.t, status: 'started', roundCount: D.rounds.length }; D.rounds = D.rounds.map(r => ({ ...r, status: 'completed' }));
+    T.inpage.render(); await new Promise(r => setTimeout(r, 300)); const host = document.getElementById('tdp-auto'); const root = host && (host.shadowRoot || host); const b = root && root.querySelector('[data-act=complete]');
+    if (!b) return { btn: false }; const steps = []; const js = T.jobs.start; T.jobs.start = async (t, s) => { steps.push(...s.map(x => x.op)); }; window.confirm = () => true; b.click(); await new Promise(r => setTimeout(r, 300)); T.jobs.start = js; return { btn: true, steps }; });
+  console.log('182 complete button:', JSON.stringify(c182), c182.btn && c182.steps[0] === 'completeTournament' ? 'OK' : 'WRONG');
   console.log('errors', errors);
   await browser.close();
 })();

@@ -156,6 +156,9 @@ tr.capped td{opacity:.55}
       };
       const extras = x.finalsPlayers.filter(p => !x.picks.some(r => r.playerId === p.playerId) && !x.backups.some(r => r.playerId === p.playerId));   // item 176: the group filter (Early / Late) covers these too
       const bks = bOrd(D, x.backups);   // (item 132: every backup listed)
+      // item 183: tick everyone who's in - the qualifiers not marked Not playing, plus the backups that are Next for their spots
+      const toTick = [...x.picks.filter(r => !isOut(r.playerId)), ...x.backups.filter(r => next.has(r.playerId))].filter(r => vis(r) && !wantOf(r.playerId) && !inJob.get(r.playerId)).map(r => r.playerId);
+      const allBtn = f && !started && toTick.length ? `<div class="cb gap" style="padding-bottom:0;align-items:center"><button class="btn sm" data-act="all" data-div="${x.i}" data-ids="${toTick.join(',')}">Check in all ${toTick.length}</button><span class="small flex1">Ticks every qualifier not marked Not playing${next.size ? ' and the backups marked Next' : ''}. Then untick the no-shows and Confirm.</span></div>` : '';
       const tieRows = ties.map(t => `<tr><td colspan="4"><div class="callout warn" style="margin:4px 0">${t.rows.map(r => T.esc(r.p.name)).join(', ')} are tied on ${Number(t.rows[0].points)} points${gName(t.g) ? ` in ${T.esc(gName(t.g))}` : ''} for ${t.open > 1 ? (t.inTie > 1 ? `the last ${t.inTie} of ${t.open} open spots` : `the last open spot (${t.open} of ${t.open})`) : 'the open spot'}. <button class="btn sm" data-act="tie" data-g="${t.g || ''}" data-ids="${t.rows.map(r => r.playerId).join(',')}">Break tie</button></div></td></tr>`).join('');
       const seedNote = f && f.t && f.t.seeding && f.t.seeding !== 'manual' ? `<div class="small" style="padding:6px 12px">Seeding is ${T.esc(f.t.seeding)} in this finals: seeds aren't set from here.</div>` : '';
       h += `<div class="card"><div class="ch" style="border-left:4px solid ${(T.panel.cutColor(x.color))[2]}"><span class="h">${x.letter} Finals · top ${cap}${x.i ? ` (${x.letter}-eligible)` : ''}</span>
@@ -165,6 +168,7 @@ tr.capped td{opacity:.55}
           : inN > cap ? `<div class="cb" style="padding-bottom:0"><div class="callout warn">${inN} of ${cap} active: take one out.</div></div>`
           : full ? `<div class="cb" style="padding-bottom:0"><div class="callout ok">${x.letter} Finals is full (${inN} of ${cap}). Untick a player to check someone else in.</div></div>`
           : Object.keys(gCap).filter(g => gFull(+g)).map(g => `<div class="cb" style="padding-bottom:0"><div class="callout ok">${T.esc(gName(+g))} is full (${gIn[g]} of ${gCap[g]}): its other backups wait. Untick one of its players to check someone else in.</div></div>`).join('')}
+        ${allBtn}
         <table><tr><th style="width:36px">In</th><th style="width:110px">Seed</th><th>Name</th><th>Status</th></tr>
         ${x.picks.map((r, i) => vis(r) ? row(r, 'S' + (i + 1), false) : '').join('')}
         ${extras.map(p => { const r = T.finals.order(D).find(q => q.playerId === p.playerId); return r && vis(r) ? row(r, 'Added', true) : ''; }).join('')}
@@ -197,6 +201,7 @@ tr.capped td{opacity:.55}
     if (a.dataset.act === 'clear') { pending.clear(); savePending(T.data.D.tid); render(); }
     if (a.dataset.act === 'retry') { T.api.clear(); T.data.refresh(true); }
     if (a.dataset.act === 'gf') { gf = +a.dataset.g; render(); return; }
+    if (a.dataset.act === 'all') { const div = +a.dataset.div; for (const id of a.dataset.ids.split(',').map(Number)) pending.set(id, { div, on: true }); savePending(T.data.D.tid); render(); return; }   // item 183
     if (a.dataset.act === 'out' || a.dataset.act === 'undo') return outClick(a);
     if (a.dataset.act === 'tie') return tieClick(a);
   }
