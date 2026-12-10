@@ -333,7 +333,8 @@ TDP.data = (() => {
   function counts() {
     // item 113: max match play has no rounds - every match being played counts
     const max = D.t && D.t.type === 'max_matchplay';
-    const r = max ? null : currentRound(); const gs = max ? D.games.filter(g => !g.bye && String(g.status) === 'started') : r ? D.games.filter(g => g.roundId === r.roundId && !g.bye) : [];
+    const skip = max || !T.finals ? new Set() : T.finals.acceptedTb(D);   // (0.41.1: an accepted tie's tiebreaker game isn't played)
+    const r = max ? null : currentRound(); const gs = max ? D.games.filter(g => !g.bye && String(g.status) === 'started') : r ? D.games.filter(g => g.roundId === r.roundId && !g.bye && !skip.has(g.gameId)) : [];
     let active = 0, pending = 0, partial = 0;
     for (const g of gs) {
       if (T.timing.isDone(g)) continue;

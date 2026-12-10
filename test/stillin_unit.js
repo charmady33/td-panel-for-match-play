@@ -15,5 +15,9 @@ const b = { tournamentId: 2, type: 'group_bracket', status: 'started', players: 
 const games = [{ roundId: 1, playerIds: [1, 2, 3, 4] }, { roundId: 1, playerIds: [5, 6, 7, 8] }, { roundId: 2, playerIds: [1, 2, 5, 6] }];
 k = TDP.panel.stillIn({ tid: 2, t: b, qual: b, standings: [], rounds: [{ roundId: 1, index: 0 }, { roundId: 2, index: 1 }], games });
 ok(k && k.in === 5 && k.total === 9 && !k.out, 'bracket: 4 in round 2 + 1 bye = 5 of 9: ' + JSON.stringify(k));
+const doneG = games.map(x => ({ ...x, status: 'completed' })).concat([{ gameId: 99, roundId: 2, set: 9999, status: 'started', playerIds: [1, 2] }]);
+TDP.finals = { acceptedTb: () => new Set([99]) };
+ok(!TDP.panel.stillIn({ tid: 2, t: b, qual: b, standings: [], rounds: [{ roundId: 1, index: 0 }, { roundId: 2, index: 1 }], games: doneG }), '0.41.1 newest round played (accepted tie\'s tiebreaker aside): no still-in label');
+delete TDP.finals;
 ok(!TDP.panel.stillIn({ tid: 3, t: { ...b, type: 'group_matchplay' } }) && !TDP.panel.stillIn({ tid: 2, t: { ...b, status: 'completed' } }), 'not shown for match play or a finished event');
 console.log(fails ? fails + ' FAILED' : 'all passed'); process.exit(fails ? 1 : 0);

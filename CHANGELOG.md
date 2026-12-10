@@ -2,6 +2,9 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.41.1 - 2026-12-09
+- After "Accept the tie" (B Finals): Match Play's own tiebreaker game for it no longer counts as "1 active" / an open game, and random results leave it alone. The "N of M still in" label goes away once the newest round is fully played.
+
 ## 0.41.0 - 2026-12-09
 - Auto close round & start next round looks every 10 seconds while a round is in progress (not only when Match Play's data changes), and says which task it is waiting for (item 164).
 - Auto close history: a small "Auto close history" fold on the Matches tab - turned on/off, all games approved, countdown, cancelled, closed and started, and why it waited (item 165).

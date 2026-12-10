@@ -136,6 +136,10 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--pri);vertical-ali
       return { in: n, total, out };
     }
     const order = [...(D.rounds || [])].sort((a, b) => ((a.index ?? a.roundId) - (b.index ?? b.roundId))).map(r => r.roundId), ri = {}; order.forEach((id, i) => { ri[id] = i; });
+    // 0.41.1: the newest round fully played (an accepted tie's tiebreaker aside) - the places are set, nobody is "still in" there
+    const skip = T.finals ? T.finals.acceptedTb(D) : new Set(), newest = order[order.length - 1];
+    const ng = (D.games || []).filter(g => g.roundId === newest && !g.bye && !skip.has(g.gameId));
+    if (!/knockout/.test(t.type) && ng.length && ng.every(g => String(g.status).toLowerCase() === 'completed')) return null;
     const last = {}; let top = -1;
     for (const g of D.games || []) { const i = ri[g.roundId]; if (i == null || g.bye) continue; top = Math.max(top, i); for (const p of g.playerIds || []) last[p] = Math.max(last[p] ?? -1, i); }
     if (top < 0) return { in: total, total, out: out || 0 };

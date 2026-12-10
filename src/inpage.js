@@ -245,7 +245,7 @@ TDP.inpage = (() => {
     let testRow = '';
     if (D.t.test === true && D.t.status === 'started') {
       const r = T.data.currentRound(), gs = r ? D.games.filter(g => g.roundId === r.roundId && !g.bye) : [];
-      const open = gs.filter(g => !T.timing.isDone(g)), ready = open.filter(g => g.arenaId != null || g.set === 9999);   // tiebreakers get a random arena
+      const skipTb = T.finals.acceptedTb(D), open = gs.filter(g => !T.timing.isDone(g) && !skipTb.has(g.gameId)), ready = open.filter(g => g.arenaId != null || g.set === 9999);   // (0.41.1: an accepted tie's tiebreaker isn't filled)   // tiebreakers get a random arena
       testRow = `<div class="cb gap tint-amber" style="border-top:1px solid var(--line);flex-wrap:wrap;align-items:center">
         <span class="badge b-amber">Test</span>
         <button class="btn sm sec" data-act="fill" ${ready.length && !T.jobs.active() && String((r || {}).status) !== 'pending' ? '' : 'disabled'}>Fill random results</button>

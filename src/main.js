@@ -281,7 +281,7 @@ var TDP = window.TDP || (window.TDP = {});
     const r = T.data.currentRound(); if (!r || String(r.status) === 'pending') return;   // unpublished rounds can't take results
     // once per round - and again when Matchplay adds a tiebreaker game to it
     const tried = new Set(st.fillTbTried || []);
-    const tbOpen = D.games.some(g => g.roundId === r.roundId && g.set === 9999 && !T.timing.isDone(g) && !tried.has(g.gameId));
+    const skipTb = T.finals.acceptedTb(D), tbOpen = D.games.some(g => g.roundId === r.roundId && g.set === 9999 && !T.timing.isDone(g) && !tried.has(g.gameId) && !skipTb.has(g.gameId));   // (0.41.1: not an accepted tie's)
     if (st.fillDoneRound === r.roundId && !tbOpen) return;
     const gs = D.games.filter(g => g.roundId === r.roundId && !g.bye);
     if (!gs.length || gs.some(g => g.arenaId == null && g.set !== 9999)) return;   // wait until every game has its arena / bank (tiebreakers get one when filled)

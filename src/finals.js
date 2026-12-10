@@ -250,5 +250,11 @@ TDP.finals = (() => {
     return null;
   }
 
-  return { ELIG_RE, lettersOf, eligLabel, divisions, plan, ineligible, ranksOf, labelsOf, qualifyingTies, straddle, lines, groupTies, order };
+  // 0.41.1: Match Play's own tiebreaker games for ties the TD accepted (item 168) - not needed, so not "active" either
+  function acceptedTb(D) {
+    const out = new Set();
+    try { for (const t of groupTies(D)) if (t.ours && t.ours.method === 'accept' && t.tbGame) out.add(t.tbGame.gameId); } catch (e) { /* no ties */ }
+    return out;
+  }
+  return { ELIG_RE, lettersOf, eligLabel, divisions, plan, ineligible, ranksOf, labelsOf, qualifyingTies, straddle, lines, groupTies, order, acceptedTb };
 })();
