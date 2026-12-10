@@ -2,6 +2,9 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.40.2 - 2026-12-09
+- Qualifying Standings check-in: Not playing (and the check-in box) for a B Finals player who is also on A Finals' backup list went to A Finals instead of B - the B Finals check-in didn't show it. A player's check-in now belongs to the finals they're picked for.
+
 ## 0.40.1 - 2026-12-09
 - Changing cutoff lines in Match Play's own Manage cutoffs window (no IFPA rank cut set): "Cannot read properties of undefined (reading 'page')" and a stuck "Updating Matchplay… NaN%" card. With no eligibility labels to set there was an empty task; now nothing is started, and a stuck empty task is cleared when the page loads.
 

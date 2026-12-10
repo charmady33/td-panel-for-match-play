@@ -271,7 +271,9 @@ tr.capped td{opacity:.55}
     if (!ready) return { ready: false, cell: () => '', bar: nc => `<tr><td colspan="${nc}" class="small">Finals check-in opens here once ${D.split ? 'every qualifying group is' : 'the qualifying is'} completed.</td></tr>` };
     for (const f of D.finals) if (!T.tstate[f.tid]) { T.tstate[f.tid] = {}; T.loadT(f.tid).then(() => T.inpage.render()); }   // (ticks made on the finals' tab)
     const divs = F().plan(D), where = {};
-    for (const x of divs) if (x.finals) for (const r of [...x.picks, ...x.backups]) if (!where[r.playerId]) where[r.playerId] = x;
+    // 0.40.2: the division a player is picked for first, then backups (a B finals player is also an A backup - their check-in /
+    // Not playing belongs to the B finals, not A's backup list)
+    for (const k of ['picks', 'backups']) for (const x of divs) if (x.finals) for (const r of x[k]) if (!where[r.playerId]) where[r.playerId] = x;
     const job = T.jobs.get(), busy = !!(job && !job.done && !job.error);
     const active = (x, id) => { const p = x.inFinals[id]; return !!(p && (p.tournamentPlayer || {}).status === 'active'); };
     const wantOf = (x, id) => { const pd = pendOf(x.finals.tid)[id]; return pd ? pd.on : active(x, id); };
