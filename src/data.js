@@ -155,6 +155,7 @@ TDP.data = (() => {
       if (p) {
         if (p.me && (!D.me || D.me.userId !== p.me.userId)) D.me = { ...(D.me || {}), ...p.me };
         D.t = await withLinks(p);
+        selfSync();
         fromPage(p);
         D.isTD = isTDnow();
         if (D.isTD) { D.cached = false; noteChange(); emit(); }
@@ -194,11 +195,18 @@ TDP.data = (() => {
       else if (againSoft) { againSoft = false; setTimeout(() => refresh(), 0); }
     }
   }
+  // item 173: this page's tournament is also in D.finals / D.qual (the finals you're on): point them at the fresh copy,
+  // so a player removed or deactivated in Match Play drops out of check-in at once (the family is only reloaded every 60 s)
+  function selfSync() {
+    for (const f of D.finals || []) if (f.tid === D.tid) { f.t = D.t; f.status = D.t.status; }
+    if (D.qual && D.qual.tournamentId === D.tid && !D.qual.virtual) D.qual = D.t;
+  }
   // the page changed (Match Play got an update): redraw from it at once
   // (straight away, even while a slower API refresh is still running)
   function quick(p) {
     if (!D.t || D.t.tournamentId !== p.tid) return false;
     D.t = p.linksKnown ? p.t : { ...p.t, linkedTournaments: D.t.linkedTournaments || [] };
+    selfSync();
     fromPage(p);
     D.isTD = isTDnow();
     if (D.isTD) { noteChange(); emit(); }

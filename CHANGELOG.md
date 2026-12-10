@@ -2,6 +2,9 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.41.6 - 2026-12-09
+- Finals check-in: a player you deactivate or remove yourself in Match Play (on the finals you're looking at) drops out of the check-in list straight away - before, it took a page refresh (the finals was only re-read once a minute) (item 173).
+
 ## 0.41.5 - 2026-12-09
 - Finals check-in: when backups are tied for the next open spot and the tie isn't broken yet, they all show "Tied for next for Late" (amber) instead of one of them showing "Next for Late" next to the "tied - Break tie" note. On the qualifying Standings column: "Tied for next". Once the tie is broken, the first one shows Next again (item 171).
 
