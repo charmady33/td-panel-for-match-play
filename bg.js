@@ -224,3 +224,20 @@ setInterval(() => {
 
 // a fresh install / update: start watching straight away
 setup(); tick().catch(() => {});
+
+// item 185: Add Video reads the YouTube video's title and description (its chapters) for the Match Play page
+chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if (!m || m.type !== 'tdp-yt') return;
+  (async () => {
+    if (!/^[\w-]{11}$/.test(String(m.id || ''))) throw new Error('Not a YouTube video id.');
+    const r = await fetch(`https://www.youtube.com/watch?v=${m.id}&hl=en`, { credentials: 'omit' });
+    if (!r.ok) throw new Error(`YouTube answered ${r.status}.`);
+    const html = await r.text();
+    const str = re => { const x = html.match(re); if (!x) return null; try { return JSON.parse('"' + x[1] + '"'); } catch (e) { return null; } };
+    const description = str(/"shortDescription":"((?:\\.|[^"\\])*)"/);
+    const title = str(/"videoDetails":\{"videoId":"[\w-]{11}","title":"((?:\\.|[^"\\])*)"/);
+    if (description == null) throw new Error('YouTube did not send the video\'s description - is the video public or unlisted?');
+    reply({ ok: true, title, description });
+  })().catch(e => reply({ ok: false, error: String(e.message || e) }));
+  return true;
+});

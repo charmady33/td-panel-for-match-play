@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TD Panel for Match Play",
-  "version": "0.43.0",
+  "version": "0.44.1",
   "description": "Tournament director tools built into Match Play (app.matchplay.events): finals check-in and eligibility, tiebreakers, bank building, auto rounds, game timers and IFPA submission.",
   "icons": {
     "16": "icons/icon16.png",
@@ -16,7 +16,8 @@
   ],
   "host_permissions": [
     "https://app.matchplay.events/*",
-    "https://api.matchplay.events/*"
+    "https://api.matchplay.events/*",
+    "https://www.youtube.com/*"
   ],
   "content_scripts": [
     {
@@ -78,6 +79,7 @@
         "src/deltest.js",
         "src/cutoffs.js",
         "src/links.js",
+        "src/videos.js",
         "src/main.js"
       ],
       "run_at": "document_idle",

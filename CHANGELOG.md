@@ -2,6 +2,13 @@
 
 All notable changes, newest first. Versions follow [semantic versioning](https://semver.org/): new features bump the middle number, fixes the last.
 
+## 0.44.1 - 2026-12-16
+- Add Video now shows on any tournament's Overview while you're signed in to Match Play - not only on tournaments you run. A streamer adds videos to events organized by others; Match Play itself checks your Streamed-by tag when the videos are added (item 185).
+
+## 0.44.0 - 2026-12-16
+- Overview: an **Add Video** button right above Share tournament (tournaments you run). Paste the stream's YouTube link and click **Scan**: the extension reads the video's chapters (the description needs timestamps starting at 0:00) and matches each one to a game of this tournament by round, machine and players - "Ghostbusters (Pro)" finds Ghostbusters, "Jack•Bot" finds Jack*Bot, "Karen Z." finds Karen Zach. A list shows each chapter with its game (or why it has none); untick any you don't want, then **Add N videos** adds the video to each game at its chapter time with Match Play's own Add video window (Match Play fills in the round, event name and your Streamed-by tag). A game that already shows this video is skipped (item 185).
+- The extension now asks to read www.youtube.com (only the video page of the link you paste, to read its title and chapters). Chrome asks you to accept this once after the update.
+
 ## 0.43.0 - 2026-12-10
 - Matches tab: when every round has been played, a green row says "All N rounds are done" with a **Complete tournament** button (asks first, then completes it with Match Play's own Complete tournament - Close open rounds stays ticked). No trip to the Overview (item 182).
 - Finals check-in: **Check in all N** ticks every qualifier not marked Not playing, plus the backups marked Next for their spots. Untick the no-shows and Confirm (item 183).

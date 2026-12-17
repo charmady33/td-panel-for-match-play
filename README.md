@@ -101,6 +101,7 @@ Your settings, API token and saved tournament data stay as they are.
 
 - **Matches tab (bank tournaments)**: **Assign banks** gives each group of the new round one of your banks - games its players haven't played, avoiding any bank that shares 2+ games with one a player already had. Preview with **Another option**, then **Assign**. **Automatic** (off by default) does it for every new round without the preview. The bar then shows "Group 2 → Bank 4 · 11 of 12 new"
 - **Overview**: **Submit to IFPA** sits under Re-open tournament, same size and style
+- **Overview**: **Add Video** (above Share tournament) - paste your stream's YouTube link and click **Scan**: the video's chapters (e.g. `7:52 Round 1 · Deadpool (Pro) – Nicholas G., Carlos G., …`) are matched to this tournament's games by round, machine and players. Check the list, then **Add videos** puts the video on each game at its chapter time with Match Play's own Add video window. Works on any tournament you're signed in to view, also ones run by others; needs a Streamed-by tag on your Match Play account
 - **Test tournaments only** (Matches tab): **Fill random results** enters a random finishing order for every open game of the round that has its arena; **Every round** does it automatically. With auto close/start and Automatic bank assignment on, a test tournament runs itself.
 
 ## While it's updating Matchplay

@@ -109,6 +109,16 @@ TDP.jobs = (() => {
     async deactivate(a) { await T.mp.bulk(a.ids, 'Deactivate'); },
     async activate(a) { await T.mp.bulk(a.ids, 'Activate'); },
     async removePlayers(a) { for (const id of a.ids) { await T.mp.removePlayer(id); await note(`Removed ${(a.names || {})[id] || 'player ' + id}`); } return `${a.ids.length} removed`; },   // item 172
+    async addVideos(a) {   // item 185
+      const P = counter(a.items.length); let added = 0, had = 0;
+      for (const it of a.items) {
+        P.to(P.done, it.label);
+        const r = await T.mp.addVideo(T.routeTid(), it.gameId, a.videoId, it.ts);
+        if (r === 'exists') had++; else added++;
+        P.tick(`${it.label} · ${r === 'exists' ? 'already had this video' : 'added'}`);
+      }
+      return `${added} added${had ? `, ${had} already had this video` : ''}`;
+    },
     async completeTournament(a) { return (await T.mp.completeTournament()) ? `${a.name || 'tournament'} completed` : 'already completed'; },   // item 182
     async unlinkArenas(a) { const n = await T.mp.unlinkArenas(a.names); return n ? `${n} unlinked` : 'nothing to unlink'; },   // item 170
     async seeds(a) { await T.mp.setSeeds(a.names); },

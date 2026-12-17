@@ -455,6 +455,32 @@ TDP.mp = (() => {
     await T.waitFor(() => T.findBtn(document.querySelector('main'), /^Re-open tournament$/), 8000);
     return true;
   }
+  // item 185: a game's side panel (Matches tab, /matches/{gameId}) -> Add video -> paste the link, start time in
+  // seconds -> Add video. Match Play fills in Match type (the round), Event name and Streamed by itself.
+  // Returns 'added' or 'exists' (the panel already shows this video).
+  async function addVideo(tid, gameId, videoId, ts) {
+    const path = `/tournaments/${tid}/matches/${gameId}`;
+    if (location.pathname !== path) { history.pushState(history.state, '', path); dispatchEvent(new PopStateEvent('popstate', { state: history.state })); }
+    const isAdd = b => T.visible(b) && !b.closest('[data-tdp]') && !b.closest('[role=dialog]') && T.txt(b) === 'Add video';
+    const btn = await T.waitFor(() => location.pathname === path && [...document.querySelectorAll('button, a')].find(isAdd), 8000) || fail(`Add video: Match Play's "Add video" link did not show for game ${gameId}.`);
+    await T.sleep(900);   // (the panel loads the game's videos a moment later)
+    const has = [...document.querySelectorAll(`iframe[src*="${videoId}"], a[href*="${videoId}"], img[src*="${videoId}"]`)].some(e => !e.closest('[data-tdp]'));
+    if (has) return 'exists';
+    T.click(btn);
+    const d = await needDialog();
+    if (/must add a streamer tag/i.test(T.txt(d))) { T.click(T.findBtn(d, /^(Cancel|Close|Okay|OK)$/)); fail('Match Play needs a streamer tag on your account before videos can be added (your Match Play profile settings).'); }
+    const ins = await T.waitFor(() => { const x = [...d.querySelectorAll('input')]; return x.length >= 2 ? x : null; }, 4000) || fail('Add video: the window has no link box.');
+    T.setVal(ins[0], `https://www.youtube.com/watch?v=${videoId}`);
+    await T.waitFor(() => ins[0].value === videoId || ins[0].readOnly, 3000);
+    if (ins[0].value !== videoId) fail('Add video: Match Play did not take the YouTube link.');
+    T.setVal(ins[1], String(ts));
+    await T.sleep(150);
+    T.click(await needBtn(/^Add video$/, d));
+    await T.waitFor(() => !d.isConnected || !T.visible(d), 10000, 100);
+    if (d.isConnected && T.visible(d)) { const why = T.txt(d.querySelector('[class*=red], [class*=error], [role=alert]')); T.click(T.findBtn(d, /^Cancel$/)); await dialogClosed(); fail(`Add video: Match Play did not save it${why ? ` (${why})` : ''}.`); }
+    await T.sleep(150);
+    return 'added';
+  }
   // item 172: Players tab -> the player's side panel -> Remove player (a finals that hasn't started: unticked = gone, not Inactive)
   async function removePlayer(id) {
     const base = location.pathname.replace(/\/players.*$/, '/players');
@@ -739,5 +765,5 @@ TDP.mp = (() => {
     await T.waitFor(() => { const r = row(); return r && ![...r.querySelectorAll('button, a')].some(x => T.txt(x) === want); }, 5000, 50); await T.sleep(150);
     return true;
   }
-  return { addExisting, readSetting, setSetting, linkArenas, unlinkArenas, removePlayer, completeTournament, createTournament, renameTournament, createMatches, setArenaActive, rankLabels, setCutoffs, createPlayoff, deleteTournament, setPlayerOrder, roundArenas, addTestPlayers, addTestArenas, setArenaById, setGameArena, gameCard, goTab, setLabels, bulk, addFromQualifying, setSeeds, closeRound, startNextRound, publishRound, createBank, setBankArenas, assignBank, enterResults, addArenas, resolveTie };
+  return { addVideo, addExisting, readSetting, setSetting, linkArenas, unlinkArenas, removePlayer, completeTournament, createTournament, renameTournament, createMatches, setArenaActive, rankLabels, setCutoffs, createPlayoff, deleteTournament, setPlayerOrder, roundArenas, addTestPlayers, addTestArenas, setArenaById, setGameArena, gameCard, goTab, setLabels, bulk, addFromQualifying, setSeeds, closeRound, startNextRound, publishRound, createBank, setBankArenas, assignBank, enterResults, addArenas, resolveTie };
 })();

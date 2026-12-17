@@ -1,11 +1,11 @@
 # TD Panel for Match Play — notes for Claude
 
 Chrome MV3 extension for pinball tournament directors on app.matchplay.events. Tools are built into Matchplay's own
-pages (no sidebar). Current version: **0.43.0** (see README.md for what each version added).
+pages (no sidebar). Current version: **0.44.1** (see README.md for what each version added).
 
 ## How the maintainer (Clark) wants to work
 - **Propose a plan first, then wait for "code it".** Don't change code until he says so. Number each proposed item
-  (the next free number is **185**; 35 is agreed and waiting — see docs/PENDING.md).
+  (the next free number is **186**; 35 is agreed and waiting — see docs/PENDING.md).
 - Edit files in place with targeted changes; don't rewrite whole files.
 - Explain in plain language; he's a TD, not a developer. Keep messages short and concrete.
 - Each release: bump `manifest.json` "version", `TDP.VERSION` in `src/util.js` and `package.json`; add the version at
@@ -53,7 +53,7 @@ pages (no sidebar). Current version: **0.43.0** (see README.md for what each ver
   - `ties.js` tiebreaker windows; `inpage.js` Standings / Matches / reminders / group buttons; `embed.js` finals
     check-in; `cutoffs.js` Manage cutoffs + IFPA rank cuts (labels via Matchplay's Set rank labels; new players labelled by `cutoffs.auto` in `autos()` - only a qualifying with an IFPA rank cut, only when its player list changed, item 148; no TD/Scorekeeper labels since item 147),
     Create-page cutoffs/finals (item 157: the Split qualifying row is its own block `tdp-split-create` right after Match Play's Format row, hidden for finals formats, 2-4 groups); `orderbox.js` 1-2-3-4 boxes (Results, Change player order, tie grid); `links.js` linked-events
-    row above the tabs; PRIVACY.md + docs/store-listing.md for the Chrome Web Store; `bankbar.js` + `bankplan.js` + `banks.js` Bank Builder;
+    row above the tabs; `videos.js` Overview **Add Video** above Share tournament (item 185: YouTube chapters -> games by round/machine/players; bg.js `tdp-yt` reads the watch page's title + shortDescription; `T.mp.addVideo` drives the game side panel's Add video window, `/matches/{gameId}` opens the panel by route, older rounds too); PRIVACY.md + docs/store-listing.md for the Chrome Web Store; `bankbar.js` + `bankplan.js` + `banks.js` Bank Builder;
     `arenatab.js` game times + categories (Game times button after Add arenas); `timing.js` game timing rules; `ifpa.js` Submit to IFPA page (split qualifying = one event via `loadSplit`, below-finals ties by points / group place, item 154; strikes by `strikesim.js` - a port (MIT) of gameboy9's knockout calculator, checked against it within 0.2%, item 155; full guide bracket tables incl. double elim winners/losers best-of, item 156);
     `split.js` split qualifying (groups → one finals: tstate `split`, alternating seeds, stand-in qualifying for the finals view, Link groups on a finals' Overview); `maxmp.js` max match play (auto create matches, Waiting for note, progress, fill N); `smart.js` "Any category (game time)" round option (planner + Start round window; on a finals too since item 151 - only when the TD picks it for a round, nothing saved, auto close/start unchanged, the other finals' machines in play left out via `siblingArenas`) and down-machine bank fixes;
     `plays.js` Stats → Plays sub-tab; `timers.js` Matches group Est. + game timers, Stats Rounds Max est.; `quicktest.js` Quick test setup on Create new tournament; `rounds.js` "New rounds use" default + redo of rounds started elsewhere; `live.js` real-time socket for open tabs (bg.js has its own); `deltest.js` Delete test tournaments; `panel.js` header chip (item 158: "N of M still in" on knockout formats - strikes from standings' `strikeCount` < `knockoutStrikeCount`, others from who is in the latest round), toasts, token prompt; `main.js` wiring,
